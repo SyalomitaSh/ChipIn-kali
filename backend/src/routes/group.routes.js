@@ -8,10 +8,7 @@ import {
   createGroupSchema,
   getMyGroupsQuerySchema,
 } from '../validators/group.validator.js';
-import {
-  joinCodeParamsSchema,
-  joinGroupSchema,
-} from '../validators/groupInvitation.validator.js';
+import { joinCodeParamsSchema } from '../validators/groupInvitation.validator.js';
 import * as groupController from '../controllers/group.controller.js';
 import * as groupInvitationController from '../controllers/groupInvitation.controller.js';
 
@@ -39,9 +36,9 @@ router.get(
 
 // User must authenticate before becoming a group member.
 router.post(
-  '/join',
+  '/join/:joinCode',
   requireAuth,
-  validate({ body: joinGroupSchema }),
+  validate({ params: joinCodeParamsSchema }),
   asyncHandler(groupInvitationController.joinGroupByCode)
 );
 

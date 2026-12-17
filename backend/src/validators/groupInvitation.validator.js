@@ -10,7 +10,3 @@ const joinCodeSchema = z.string()
 export const joinCodeParamsSchema = z.object({
   joinCode: joinCodeSchema,
 }).strict();
-
-export const joinGroupSchema = z.object({
-  join_code: joinCodeSchema,
-}).strict();

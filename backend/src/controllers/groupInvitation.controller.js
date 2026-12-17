@@ -63,7 +63,7 @@ export const getJoinGroupPreview = async (req, res) => {
 
 // POST /api/groups/join — authenticated user joins using a group-wide code.
 export const joinGroupByCode = async (req, res) => {
-  const { join_code: joinCode } = req.body;
+  const { joinCode } = req.validated.params;
 
   const { data, error } = await supabaseAdmin.rpc('join_group_by_code', {
     p_join_code: joinCode,
