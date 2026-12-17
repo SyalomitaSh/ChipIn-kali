@@ -25,6 +25,9 @@ export type AuthUser = {
     username: string;
     full_name: string;
     email: string;
+    avatar_url?: string | null;
+    created_at?: string;
+    updated_at?: string;
 };
 
 // Informasi session dari API

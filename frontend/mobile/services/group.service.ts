@@ -1,0 +1,171 @@
+import { authenticatedRequest } from './api';
+
+export type GroupBackground = {
+  id: string;
+  key: string;
+  name: string;
+  image_url: string;
+};
+
+export type GroupBackgroundsResponse = {
+  success: boolean;
+  data: {
+    backgrounds: GroupBackground[];
+  };
+};
+
+export type CreateGroupPayload = {
+  name: string;
+  description?: string | null;
+  start_date?: string;
+  end_date?: string | null;
+  background_id?: string | null;
+  member_ids?: string[];
+};
+
+export type CreatedGroup = {
+  id: string;
+  name: string;
+  description: string | null;
+  start_date: string;
+  end_date: string | null;
+  background_id: string | null;
+  join_code?: string;
+  created_by: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type GroupRole = 'owner' | 'admin' | 'member';
+export type MembershipStatus = 'active' | 'pending' | 'left' | 'removed';
+
+export type GroupMembership = {
+  id?: string;
+  group_id: string;
+  user_id: string;
+  role: GroupRole;
+  status: MembershipStatus;
+  joined_at?: string;
+};
+
+export type GroupInvitation = {
+  id: string;
+  group_id: string;
+  invited_user_id: string | null;
+  invite_code: string;
+  status: 'pending' | 'accepted' | 'expired' | 'revoked';
+  expires_at: string | null;
+  created_at: string;
+};
+
+export type CreateGroupResponse = {
+  success: boolean;
+  data: {
+    group: CreatedGroup;
+    membership: GroupMembership;
+    invitations: GroupInvitation[];
+  };
+};
+
+export type GroupSettlementStatus = 'unsettled' | 'settled' | 'no_bills';
+export type GroupStatusFilter = 'all' | 'unsettled' | 'settled';
+
+export type MyGroupSummary = {
+  id: string;
+  name: string;
+  description: string | null;
+  background_id: string | null;
+  created_by: string;
+  created_at: string;
+  total_members: number;
+  total_bills: number;
+  settlement_status: GroupSettlementStatus;
+};
+
+export type MyGroupsResponse = {
+  success: boolean;
+  data: {
+    total: number;
+    groups: MyGroupSummary[];
+  };
+};
+
+export type GetMyGroupsParams = {
+  search?: string;
+  status?: GroupStatusFilter;
+};
+
+/**
+ * BL-08: GET /api/groups
+ * Fetches groups where the current user has an active membership (newest first).
+ */
+export async function getMyGroups(
+  params: GetMyGroupsParams = {},
+): Promise<MyGroupsResponse> {
+  const queryParts: string[] = [];
+
+  if (params.search !== undefined) {
+    const trimmedSearch = params.search.trim();
+    if (trimmedSearch.length > 0) {
+      queryParts.push(`search=${encodeURIComponent(trimmedSearch)}`);
+    }
+  }
+
+  if (params.status) {
+    queryParts.push(`status=${encodeURIComponent(params.status)}`);
+  }
+
+  const queryString = queryParts.length > 0 ? `?${queryParts.join('&')}` : '';
+
+  return authenticatedRequest<MyGroupsResponse>(`/groups${queryString}`, {
+    method: 'GET',
+  });
+}
+
+/**
+ * BL-06: GET /api/groups/backgrounds
+ */
+export async function getGroupBackgrounds(): Promise<GroupBackgroundsResponse> {
+  return authenticatedRequest<GroupBackgroundsResponse>('/groups/backgrounds', {
+    method: 'GET',
+  });
+}
+
+/**
+ * BL-06: POST /api/groups
+ * Strips undefined fields so backend Zod .strict() validation passes cleanly.
+ */
+export async function createGroup(
+  payload: CreateGroupPayload,
+): Promise<CreateGroupResponse> {
+  const cleanBody: Record<string, unknown> = {
+    name: payload.name.trim(),
+  };
+
+  if (payload.description !== undefined) {
+    const trimmed =
+      payload.description === null ? null : payload.description.trim();
+    cleanBody.description = trimmed === '' ? null : trimmed;
+  }
+
+  if (payload.start_date) {
+    cleanBody.start_date = payload.start_date;
+  }
+
+  if (payload.end_date !== undefined) {
+    cleanBody.end_date = payload.end_date || null;
+  }
+
+  if (payload.background_id !== undefined) {
+    cleanBody.background_id = payload.background_id;
+  }
+
+  if (payload.member_ids !== undefined) {
+    cleanBody.member_ids = payload.member_ids;
+  }
+
+  return authenticatedRequest<CreateGroupResponse>('/groups', {
+    method: 'POST',
+    body: cleanBody,
+  });
+}
