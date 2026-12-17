@@ -127,6 +127,7 @@ export default function HomeScreen() {
           error={groupsError}
           onRetry={() => fetchHomeGroups('initial')}
           onCreateGroup={() => router.push('/(groups)/create')}
+          onViewAll={() => router.navigate('/(tabs)/groups')}
         />
       </ScrollView>
     </View>

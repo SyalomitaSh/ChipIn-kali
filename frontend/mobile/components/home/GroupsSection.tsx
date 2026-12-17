@@ -27,6 +27,7 @@ type GroupsSectionProps = {
   error: string | null;
   onRetry: () => void;
   onCreateGroup: () => void;
+  onViewAll: () => void;
 };
 
 function getStatusBadgeMeta(status: GroupSettlementStatus): {
@@ -63,7 +64,9 @@ export default function GroupsSection({
   error,
   onRetry,
   onCreateGroup,
+  onViewAll,
 }: GroupsSectionProps) {
+  const previewGroups = groups.slice(0, 5);
   const renderCardInner = (group: MyGroupSummary, hasBackgroundImage: boolean) => {
     const badgeMeta = getStatusBadgeMeta(group.settlement_status);
     const memberLabel =
@@ -157,11 +160,23 @@ export default function GroupsSection({
       <View style={styles.header}>
         <Text style={styles.title}>Your Groups</Text>
 
-        {groups.length > 0 ? (
-          <View style={styles.countPill}>
-            <Text style={styles.countText}>{groups.length}</Text>
-          </View>
-        ) : null}
+        <Pressable
+          onPress={onViewAll}
+          style={({ pressed }) => [
+            styles.viewAllButton,
+            pressed && styles.viewAllPressed,
+          ]}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="View all groups"
+        >
+          <Text style={styles.viewAllText}>View All</Text>
+          <Ionicons
+            name="arrow-forward"
+            size={12}
+            color={ThemeColors.textPlaceholder}
+          />
+        </Pressable>
       </View>
 
       {isLoading && groups.length === 0 ? (
@@ -222,7 +237,7 @@ export default function GroupsSection({
             </Pressable>
           ) : null}
 
-          {groups.map((group) => {
+          {previewGroups.map((group) => {
             const backgroundUrl = group.background_id
               ? backgroundUrlMap[group.background_id]
               : undefined;
@@ -269,16 +284,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: ThemeColors.textHeading,
   },
-  countPill: {
-    backgroundColor: ThemeColors.primarySoft,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: Radius.pill,
+  viewAllButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
-  countText: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 11,
-    color: ThemeColors.primary,
+  viewAllPressed: {
+    opacity: 0.7,
+  },
+  viewAllText: {
+    fontFamily: FontFamilies.medium,
+    fontSize: 12,
+    color: ThemeColors.textPlaceholder,
   },
   stateCard: {
     backgroundColor: ThemeColors.surface,
