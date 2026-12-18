@@ -7,7 +7,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Tabs, useRouter } from 'expo-router';
+import { Tabs, usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -40,10 +40,12 @@ const NEW_MENU_ITEMS: MenuActionItem[] = [
 
 export default function TabLayout() {
   const router = useRouter();
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
   const [isNewMenuOpen, setIsNewMenuOpen] = useState(false);
+  const isGroupsListRoute = pathname === '/groups';
 
   const bottomInset = Math.max(insets.bottom, 8);
   const tabBarHeight = TAB_BAR_CONTENT_HEIGHT + bottomInset;
@@ -147,6 +149,7 @@ export default function TabLayout() {
   return (
     <View style={styles.root}>
       <Tabs
+        backBehavior="history"
         screenOptions={{
           headerShown: false,
           tabBarActiveTintColor: ThemeColors.primaryDark,
@@ -199,17 +202,37 @@ export default function TabLayout() {
           name="index"
           options={{
             title: 'Home',
-            tabBarIcon: ({ focused, size }) => (
-              <Ionicons
-                name={focused ? 'home' : 'home-outline'}
-                size={size - 1}
-                color={
-                  focused
-                    ? ThemeColors.primaryDark
-                    : ThemeColors.textPlaceholder
-                }
-              />
-            ),
+            tabBarIcon: ({ focused, size }) => {
+              const isHomeActive = focused || isGroupsListRoute;
+              return (
+                <Ionicons
+                  name={isHomeActive ? 'home' : 'home-outline'}
+                  size={size - 1}
+                  color={
+                    isHomeActive
+                      ? ThemeColors.primaryDark
+                      : ThemeColors.textPlaceholder
+                  }
+                />
+              );
+            },
+            tabBarLabel: ({ focused, color }) => {
+              const isHomeActive = focused || isGroupsListRoute;
+              return (
+                <Text
+                  style={[
+                    styles.homeTabLabel,
+                    {
+                      color: isHomeActive
+                        ? ThemeColors.primaryDark
+                        : color,
+                    },
+                  ]}
+                >
+                  Home
+                </Text>
+              );
+            },
           }}
         />
 
@@ -294,6 +317,15 @@ export default function TabLayout() {
                 }
               />
             ),
+          }}
+        />
+
+        {/* BL-08: Accessible route inside tabs without taking a tab bar slot (avoid href: null in SDK 58 which redirects hidden tabs) */}
+        <Tabs.Screen
+          name="groups"
+          options={{
+            tabBarButton: () => null,
+            tabBarItemStyle: { display: 'none' },
           }}
         />
       </Tabs>
@@ -389,6 +421,11 @@ const styles = StyleSheet.create({
   },
   newLabelActive: {
     color: ThemeColors.primaryDark,
+  },
+  homeTabLabel: {
+    fontFamily: FontFamilies.medium,
+    fontSize: 11,
+    marginTop: 2,
   },
   backdrop: {
     position: 'absolute',
