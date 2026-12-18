@@ -4,6 +4,7 @@ import {
     useContext,
     useState,
     useEffect,
+    useCallback,
     type ReactNode,
 } from 'react';
 
@@ -21,7 +22,10 @@ import {
 } from '../services/token.service';
 
 import type { AuthUser } from '../services/auth.service';
-import { ApiError } from '../services/api';
+import {
+    ApiError,
+    setSessionExpiredHandler,
+} from '../services/api';
 
 type AuthContextType = {
     user: AuthUser | null;
@@ -29,6 +33,7 @@ type AuthContextType = {
     isLoading: boolean;
     signIn: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
+    refreshProfile: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -44,7 +49,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const isAuthenticated = user !== null;
 
     // Memeriksa session ketika aplikasi dibuka
-    const checkAuth = async () => {
+    const checkAuth = useCallback(async () => {
         try {
             const tokens = await getTokens();
 
@@ -79,12 +84,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 const response = await getProfile(newAccessToken);
                 setUser(response.data.user);
             }
-        } catch (error) {
+        } catch {
             // Session tidak dapat dipulihkan
             await clearTokens();
             setUser(null);
         }
-    };
+    }, []);
 
     // Fungsi login
     const signIn = async (email: string, password: string) => {
@@ -123,6 +128,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
     };
 
+    const refreshProfile = useCallback(async () => {
+        await checkAuth();
+    }, [checkAuth]);
+
+    // Hubungkan handler ketika sesi tidak dapat diperbarui saat runtime
+    useEffect(() => {
+        setSessionExpiredHandler(() => {
+            setUser(null);
+        });
+
+        return () => {
+            setSessionExpiredHandler(null);
+        };
+    }, []);
+
     // Menjalankan checkAuth ketika AuthProvider pertama kali dimuat
     useEffect(() => {
         const initializeAuth = async () => {
@@ -134,7 +154,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         };
 
         initializeAuth();
-    }, []);
+    }, [checkAuth]);
 
     return (
         <AuthContext.Provider
@@ -144,6 +164,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 isLoading,
                 signIn,
                 signOut,
+                refreshProfile,
             }}
         >
             {children}

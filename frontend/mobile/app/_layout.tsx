@@ -1,18 +1,16 @@
 
 import { useFonts } from 'expo-font';
 import {
-  DarkTheme,
   DefaultTheme,
   Stack,
   ThemeProvider,
 } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
 
-import { AuthProvider } from '../contexts/AuthContext';
-
-import { useColorScheme } from '@/components/useColorScheme';
+import { AuthProvider } from '@/contexts/AuthContext';
 
 export {
   ErrorBoundary,
@@ -24,14 +22,12 @@ export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
     Montreux: require('../assets/fonts/montreux.otf'),
+
     MontserratRegular: require('../assets/fonts/montserrat-regular.ttf'),
     MontserratMedium: require('../assets/fonts/montserrat-medium.ttf'),
+    MontserratSemiBold: require('../assets/fonts/montserrat-semiBold.ttf'),
     MontserratBold: require('../assets/fonts/montserrat-bold.ttf'),
-    // MontserratSemiBold: require('../assets/fonts/montserrat-semibold.ttf')
   });
-  // const [loaded, error] = useFonts({
-  //   SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-  // });
 
   useEffect(() => {
     if (error) throw error;
@@ -51,30 +47,37 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
-  const colorScheme = useColorScheme();
-
   return (
-    <ThemeProvider
-      value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}
-    >
+    <ThemeProvider value={DefaultTheme}>
+      <StatusBar style="dark" />
       <AuthProvider>
         <Stack>
           <Stack.Screen
             name="index"
             options={{ headerShown: false }}
           />
+
           <Stack.Screen
             name="onboarding"
             options={{ headerShown: false }}
           />
+
           <Stack.Screen
             name="(auth)"
             options={{ headerShown: false }}
           />
+
           <Stack.Screen
             name="(tabs)"
             options={{ headerShown: false }}
           />
+
+          {/* GROUPS */}
+          <Stack.Screen
+            name="(groups)"
+            options={{ headerShown: false }}
+          />
+
           <Stack.Screen
             name="modal"
             options={{ presentation: 'modal' }}
