@@ -1,69 +1,67 @@
-
-import {
-    StyleSheet,
-    Text,
-    View,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import AppButton from '@/components/ui/AppButton';
+import { FontFamilies, Radius, ThemeColors } from '@/constants/theme';
 
 type OutstandingBalanceCardProps = {
-    balance: number;
-    onSettleUp: () => void;
+  balance: number;
+  onSettleUp: () => void;
 };
 
 export default function OutstandingBalanceCard({
-    balance,
-    onSettleUp,
+  balance,
+  onSettleUp,
 }: OutstandingBalanceCardProps) {
-    const formattedBalance = `Rp${balance.toLocaleString('id-ID')}`;
+  const formattedBalance = `Rp${balance.toLocaleString('id-ID')}`;
 
-    return (
-        <View style={styles.card}>
-            <Text style={styles.label}>
-                Your outstanding balance
-            </Text>
+  return (
+    <View style={styles.card}>
+      <Text style={styles.label}>Your outstanding balance</Text>
 
-            <Text style={styles.balance}>
-                {formattedBalance}
-            </Text>
+      <Text style={styles.balance} numberOfLines={1} adjustsFontSizeToFit>
+        {formattedBalance}
+      </Text>
 
-            <AppButton
-                title="Settle Up"
-                variant="primary"
-                size="medium"
-                onPress={onSettleUp}
-                style={styles.settleButton}
-            />
-        </View>
-    );
+      <AppButton
+        title="Settle Up"
+        variant="primary"
+        size="medium"
+        onPress={onSettleUp}
+        style={styles.settleButton}
+      />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-    card: {
-        backgroundColor: '#FFFFFF',
-        borderRadius: 16,
-        padding: 14,
-        width: '100%',
-    },
-
-    label: {
-        fontFamily: 'MontserratRegular',
-        fontSize: 10,
-        color: '#172D42',
-    },
-
-    balance: {
-        fontFamily: 'MontserratBold',
-        fontSize: 22,
-        lineHeight: 30,
-        color: '#30547C',
-        marginTop: 4,
-        marginBottom: 12,
-    },
-
-    settleButton: {
-        minHeight: 42,
-        marginBottom: 0,
-    },
+  card: {
+    backgroundColor: ThemeColors.surface,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: ThemeColors.divider,
+    padding: 16,
+    width: '100%',
+    elevation: 2,
+    shadowColor: ThemeColors.primaryDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+  },
+  label: {
+    fontFamily: FontFamilies.regular,
+    fontSize: 12,
+    color: ThemeColors.textSecondary,
+  },
+  balance: {
+    fontFamily: FontFamilies.bold,
+    fontSize: 24,
+    lineHeight: 32,
+    color: ThemeColors.primary,
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  settleButton: {
+    minHeight: 44,
+    marginBottom: 0,
+  },
 });
