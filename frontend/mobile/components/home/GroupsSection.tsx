@@ -28,6 +28,7 @@ type GroupsSectionProps = {
   onRetry: () => void;
   onCreateGroup: () => void;
   onViewAll: () => void;
+  onPressGroup: (group: MyGroupSummary) => void;
 };
 
 function getStatusBadgeMeta(status: GroupSettlementStatus): {
@@ -65,6 +66,7 @@ export default function GroupsSection({
   onRetry,
   onCreateGroup,
   onViewAll,
+  onPressGroup,
 }: GroupsSectionProps) {
   const previewGroups = groups.slice(0, 5);
   const renderCardInner = (group: MyGroupSummary, hasBackgroundImage: boolean) => {
@@ -244,22 +246,38 @@ export default function GroupsSection({
 
             if (backgroundUrl) {
               return (
-                <ImageBackground
+                <Pressable
                   key={group.id}
-                  source={{ uri: backgroundUrl }}
-                  style={styles.groupCard}
-                  imageStyle={styles.groupCardImage}
-                  resizeMode="cover"
+                  onPress={() => onPressGroup(group)}
+                  style={({ pressed }) => [pressed && styles.groupCardPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open group ${group.name}`}
                 >
-                  {renderCardInner(group, true)}
-                </ImageBackground>
+                  <ImageBackground
+                    source={{ uri: backgroundUrl }}
+                    style={styles.groupCard}
+                    imageStyle={styles.groupCardImage}
+                    resizeMode="cover"
+                  >
+                    {renderCardInner(group, true)}
+                  </ImageBackground>
+                </Pressable>
               );
             }
 
             return (
-              <View key={group.id} style={styles.groupCard}>
+              <Pressable
+                key={group.id}
+                onPress={() => onPressGroup(group)}
+                style={({ pressed }) => [
+                  styles.groupCard,
+                  pressed && styles.groupCardPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Open group ${group.name}`}
+              >
                 {renderCardInner(group, false)}
-              </View>
+              </Pressable>
             );
           })}
         </View>
@@ -360,6 +378,9 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     backgroundColor: ThemeColors.surfaceCardBlue,
     overflow: 'hidden',
+  },
+  groupCardPressed: {
+    opacity: 0.85,
   },
   groupCardImage: {
     borderRadius: Radius.lg,

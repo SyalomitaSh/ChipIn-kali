@@ -95,6 +95,39 @@ export type GetMyGroupsParams = {
   status?: GroupStatusFilter;
 };
 
+export type GroupMemberItem = {
+  id: string;
+  user_id: string;
+  username: string | null;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: GroupRole;
+  is_admin: boolean;
+  status: MembershipStatus;
+  joined_at: string | null;
+};
+
+export type GroupMembersResponse = {
+  success: boolean;
+  data: {
+    total_members: number;
+    members: GroupMemberItem[];
+  };
+};
+
+/**
+ * BL-07: GET /api/groups/:groupId/members
+ * Fetches active members of a group (requires active membership via BL-04).
+ */
+export async function getGroupMembers(
+  groupId: string,
+): Promise<GroupMembersResponse> {
+  return authenticatedRequest<GroupMembersResponse>(
+    `/groups/${encodeURIComponent(groupId)}/members`,
+    { method: 'GET' },
+  );
+}
+
 /**
  * BL-08: GET /api/groups
  * Fetches groups where the current user has an active membership (newest first).

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -187,20 +186,13 @@ export default function GroupsListScreen() {
   };
 
   const handlePressGroup = (group: MyGroupSummary) => {
-    // Group detail screen (BL-07) will be wired to /(groups)/[groupId] in the next sprint task.
-    const memberText =
-      group.total_members === 1
-        ? '1 member'
-        : `${group.total_members} members`;
-    const billText =
-      group.total_bills === 1 ? '1 bill' : `${group.total_bills} bills`;
-    const badge = getSettlementBadge(group.settlement_status);
-    const descLine = group.description ? `${group.description}\n\n` : '';
-
-    Alert.alert(
-      group.name,
-      `${descLine}${memberText} · ${billText}\nStatus: ${badge.label}`,
-    );
+    router.push({
+      pathname: '/(groups)/[groupId]',
+      params: {
+        groupId: group.id,
+        name: group.name,
+      },
+    });
   };
 
   const isFiltered = debouncedSearch.length > 0 || statusFilter !== 'all';

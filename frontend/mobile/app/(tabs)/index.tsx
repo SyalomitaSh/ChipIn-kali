@@ -128,6 +128,15 @@ export default function HomeScreen() {
           onRetry={() => fetchHomeGroups('initial')}
           onCreateGroup={() => router.push('/(groups)/create')}
           onViewAll={() => router.navigate('/(tabs)/groups')}
+          onPressGroup={(group) =>
+            router.push({
+              pathname: '/(groups)/[groupId]',
+              params: {
+                groupId: group.id,
+                name: group.name,
+              },
+            })
+          }
         />
       </ScrollView>
     </View>
