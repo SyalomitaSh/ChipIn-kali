@@ -34,6 +34,7 @@ type AuthContextType = {
     signIn: (email: string, password: string) => Promise<void>;
     signOut: () => Promise<void>;
     refreshProfile: () => Promise<void>;
+    updateUser: (nextUser: AuthUser) => void;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -132,6 +133,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         await checkAuth();
     }, [checkAuth]);
 
+    const updateUser = useCallback((nextUser: AuthUser) => {
+        setUser(nextUser);
+    }, []);
+
     // Hubungkan handler ketika sesi tidak dapat diperbarui saat runtime
     useEffect(() => {
         setSessionExpiredHandler(() => {
@@ -165,6 +170,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 signIn,
                 signOut,
                 refreshProfile,
+                updateUser,
             }}
         >
             {children}

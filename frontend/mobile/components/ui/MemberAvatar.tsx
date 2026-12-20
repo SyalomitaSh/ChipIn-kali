@@ -1,6 +1,7 @@
 import { Image, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { FontFamilies, ThemeColors } from '@/constants/theme';
+import { resolveAvatarUrl } from '@/services/user.service';
 
 const FALLBACK_PALETTE = [
   '#30547C',
@@ -48,6 +49,7 @@ export default function MemberAvatar({
 }: MemberAvatarProps) {
   const radius = size / 2;
   const fontSize = Math.max(Math.round(size * 0.36), 11);
+  const resolvedUri = resolveAvatarUrl(uri);
 
   return (
     <View
@@ -59,16 +61,16 @@ export default function MemberAvatar({
           borderRadius: radius,
           borderWidth,
           borderColor,
-          backgroundColor: uri
+          backgroundColor: resolvedUri
             ? ThemeColors.surfacePlaceholder
             : getColorForSeed(seed ?? name),
         },
         style,
       ]}
     >
-      {uri ? (
+      {resolvedUri ? (
         <Image
-          source={{ uri }}
+          source={{ uri: resolvedUri }}
           style={{ width: '100%', height: '100%', borderRadius: radius }}
           resizeMode="cover"
         />
