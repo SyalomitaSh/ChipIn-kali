@@ -8,6 +8,7 @@ import {
     TextInputProps,
 } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
+import { FontFamilies } from '@/constants/theme';
 
 type AuthInputProps = TextInputProps & {
     label: string;
@@ -63,9 +64,8 @@ const styles = StyleSheet.create({
         marginBottom: 20,
     },
     label: {
-        fontFamily: 'MontserratMedium',
+        fontFamily: FontFamilies.medium,
         fontSize: 14,
-        fontWeight: 'normal',
         color: '#333333',
         marginBottom: 8,
     },
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     },
     input: {
         flex: 1,
-        fontFamily: 'MontserratRegular',
+        fontFamily: FontFamilies.regular,
         fontSize: 15,
         color: '#222222',
         paddingVertical: 12,
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     error: {
-        fontFamily: 'MontserratRegular',
+        fontFamily: FontFamilies.regular,
         fontSize: 12,
         color: '#D93025',
         marginTop: 5,

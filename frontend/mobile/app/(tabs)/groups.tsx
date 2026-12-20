@@ -28,6 +28,7 @@ import {
   type GroupStatusFilter,
   type MyGroupSummary,
 } from '@/services/group.service';
+import { saveGroupJoinCodesFromList } from '@/services/invite.service';
 
 const MAX_SEARCH_LENGTH = 100;
 const SEARCH_DEBOUNCE_MS = 320;
@@ -133,8 +134,10 @@ export default function GroupsListScreen() {
 
         if (currentRequestId !== requestIdRef.current) return;
 
-        setGroups(response.data?.groups ?? []);
+        const nextGroups = response.data?.groups ?? [];
+        setGroups(nextGroups);
         setTotalCount(response.data?.total ?? 0);
+        saveGroupJoinCodesFromList(nextGroups);
         hasLoadedOnceRef.current = true;
       } catch (err) {
         if (currentRequestId !== requestIdRef.current) return;
@@ -191,6 +194,7 @@ export default function GroupsListScreen() {
       params: {
         groupId: group.id,
         name: group.name,
+        ...(group.join_code ? { joinCode: group.join_code } : {}),
       },
     });
   };
@@ -746,7 +750,7 @@ const styles = StyleSheet.create({
   },
   statusPillText: {
     fontFamily: FontFamilies.medium,
-    fontSize: 10,
+    fontSize: 11,
   },
 
   // Empty / Loading / Error States

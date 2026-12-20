@@ -16,6 +16,7 @@ import { ApiError } from '@/services/api';
 
 import AuthInput from '@/components/auth/AuthInput';
 import AuthButton from '@/components/auth/AuthButton';
+import { FontFamilies } from '@/constants/theme';
 
 export default function RegisterScreen() {
     const router = useRouter();
@@ -376,14 +377,14 @@ const styles = StyleSheet.create({
         marginBottom: 60
     },
     title: {
-        fontFamily: 'Montreux',
+        fontFamily: FontFamilies.display,
         fontSize: 30,
         color: '#173B67',
         marginBottom: 10,
         textAlign: 'center'
     },
     subtitle: {
-        fontFamily: 'MontserratRegular',
+        fontFamily: FontFamilies.regular,
         fontSize: 14,
         color: '#777777',
         lineHeight: 21,
@@ -393,6 +394,7 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     passwordHint: {
+        fontFamily: FontFamilies.regular,
         fontSize: 11,
         color: '#999999',
         marginTop: -12,
@@ -419,20 +421,22 @@ const styles = StyleSheet.create({
         borderColor: '#173B67',
     },
     checkmark: {
+        fontFamily: FontFamilies.bold,
         color: '#FFFFFF',
         fontSize: 12,
-        fontWeight: '700',
     },
     termsText: {
+        fontFamily: FontFamilies.regular,
         fontSize: 12,
         color: '#555555',
         flexShrink: 1,
     },
     termsLink: {
+        fontFamily: FontFamilies.semiBold,
         color: '#173B67',
-        fontWeight: '600',
     },
     errorText: {
+        fontFamily: FontFamilies.regular,
         fontSize: 12,
         color: '#D93025',
         marginBottom: 12,
@@ -452,6 +456,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#DDDDDD',
     },
     dividerText: {
+        fontFamily: FontFamilies.regular,
         fontSize: 12,
         color: '#999999',
         marginHorizontal: 14,
@@ -470,12 +475,13 @@ const styles = StyleSheet.create({
         marginTop: 20,
     },
     footerText: {
+        fontFamily: FontFamilies.regular,
         fontSize: 13,
         color: '#777777',
     },
     loginText: {
+        fontFamily: FontFamilies.bold,
         fontSize: 13,
-        fontWeight: '700',
         color: '#173B67',
     },
 });

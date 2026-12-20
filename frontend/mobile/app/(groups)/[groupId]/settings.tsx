@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import GroupMembersList from '@/components/groups/GroupMembersList';
 import GroupMembersSummary from '@/components/groups/GroupMembersSummary';
+import InviteGroupModal from '@/components/groups/InviteGroupModal';
 import AppButton from '@/components/ui/AppButton';
 import GradientHeader from '@/components/ui/GradientHeader';
 import {
@@ -30,6 +31,10 @@ import {
   getGroupMembers,
   type GroupMemberItem,
 } from '@/services/group.service';
+import {
+  getCachedGroupJoinCode,
+  normalizeJoinCode,
+} from '@/services/invite.service';
 
 type AccessBlockedState = {
   title: string;
@@ -49,13 +54,19 @@ export default function GroupSettingsScreen() {
   const params = useLocalSearchParams<{
     groupId?: string | string[];
     name?: string | string[];
+    joinCode?: string | string[];
   }>();
 
   const groupId = getFirstParam(params.groupId);
   const displayGroupName = getFirstParam(params.name) || 'Group';
+  const paramJoinCode = getFirstParam(params.joinCode);
 
   const [members, setMembers] = useState<GroupMemberItem[]>([]);
   const [totalMembers, setTotalMembers] = useState(0);
+  const [joinCode, setJoinCode] = useState<string | null>(
+    paramJoinCode ? normalizeJoinCode(paramJoinCode) : null,
+  );
+  const [isInviteModalVisible, setIsInviteModalVisible] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -155,7 +166,15 @@ export default function GroupSettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchMembers(hasLoadedOnceRef.current ? 'focus' : 'initial');
-    }, [fetchMembers]),
+
+      if (!paramJoinCode && groupId) {
+        getCachedGroupJoinCode(groupId).then((cached) => {
+          if (cached) {
+            setJoinCode(cached);
+          }
+        });
+      }
+    }, [fetchMembers, groupId, paramJoinCode]),
   );
 
   const handleManageMembers = () => {
@@ -166,10 +185,7 @@ export default function GroupSettingsScreen() {
   };
 
   const handleAddMember = () => {
-    Alert.alert(
-      'Add Member',
-      'Inviting members via link or code will be connected in BL-05.',
-    );
+    setIsInviteModalVisible(true);
   };
 
   const handleLeaveGroup = () => {
@@ -359,6 +375,14 @@ export default function GroupSettingsScreen() {
           </ScrollView>
         )}
       </View>
+
+      {/* BL-05: Invite to Group Modal (QR + Invite Link) */}
+      <InviteGroupModal
+        visible={isInviteModalVisible}
+        groupName={displayGroupName}
+        joinCode={joinCode}
+        onClose={() => setIsInviteModalVisible(false)}
+      />
     </View>
   );
 }

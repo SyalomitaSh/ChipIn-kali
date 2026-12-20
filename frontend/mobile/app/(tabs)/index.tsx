@@ -20,6 +20,7 @@ import {
   getMyGroups,
   type MyGroupSummary,
 } from '@/services/group.service';
+import { saveGroupJoinCodesFromList } from '@/services/invite.service';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -63,7 +64,9 @@ export default function HomeScreen() {
           throw groupsResult.reason;
         }
 
-        setGroups(groupsResult.value.data?.groups ?? []);
+        const nextGroups = groupsResult.value.data?.groups ?? [];
+        setGroups(nextGroups);
+        saveGroupJoinCodesFromList(nextGroups);
         hasLoadedOnceRef.current = true;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
@@ -134,6 +137,7 @@ export default function HomeScreen() {
               params: {
                 groupId: group.id,
                 name: group.name,
+                ...(group.join_code ? { joinCode: group.join_code } : {}),
               },
             })
           }

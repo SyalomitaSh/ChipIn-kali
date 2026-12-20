@@ -19,7 +19,7 @@ export default function GroupHeader({
     <GradientHeader
       title={groupName}
       onBack={onBack}
-      titleFontSize={16}
+      titleFontSize={18}
       rightSlot={
         <Pressable
           onPress={onSettings}

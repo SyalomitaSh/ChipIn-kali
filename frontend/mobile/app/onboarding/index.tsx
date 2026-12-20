@@ -14,6 +14,7 @@ import {
 
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FontFamilies } from '@/constants/theme';
 
 type OnboardingSlide = {
     image: number;
@@ -173,9 +174,9 @@ const styles = StyleSheet.create({
     },
 
     skipText: {
-        fontSize: 16,
+        fontSize: 15,
         color: '#888888',
-        fontFamily: 'MontserratMedium'
+        fontFamily: FontFamilies.medium
     },
 
     page: {
@@ -196,11 +197,10 @@ const styles = StyleSheet.create({
 
     title: {
         fontSize: 23,
-        fontWeight: 'regular',
         color: '#111111',
         textAlign: 'center',
         marginBottom: 10,
-        fontFamily: 'Montreux'
+        fontFamily: FontFamilies.display
     },
 
     description: {
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
         color: '#555555',
         textAlign: 'center',
         lineHeight: 20,
-        fontFamily: 'MontserratRegular'
+        fontFamily: FontFamilies.regular
     },
 
     pagination: {
@@ -246,7 +246,6 @@ const styles = StyleSheet.create({
     nextButtonText: {
         color: '#FFFFFF',
         fontSize: 15,
-        fontWeight: '600',
-        fontFamily: 'MontserratBold'
+        fontFamily: FontFamilies.bold
     },
 });

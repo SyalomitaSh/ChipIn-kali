@@ -49,10 +49,12 @@ export default function GroupDetailScreen() {
   const params = useLocalSearchParams<{
     groupId?: string | string[];
     name?: string | string[];
+    joinCode?: string | string[];
   }>();
 
   const groupId = getFirstParam(params.groupId);
   const displayGroupName = getFirstParam(params.name) || 'Group';
+  const paramJoinCode = getFirstParam(params.joinCode);
 
   const [activeTab, setActiveTab] = useState<GroupTabKey>('status');
   const [members, setMembers] = useState<GroupMemberItem[]>([]);
@@ -164,6 +166,7 @@ export default function GroupDetailScreen() {
       params: {
         groupId,
         name: displayGroupName,
+        ...(paramJoinCode ? { joinCode: paramJoinCode } : {}),
       },
     });
   };
@@ -189,7 +192,7 @@ export default function GroupDetailScreen() {
         <GradientHeader
           title={displayGroupName}
           onBack={() => router.back()}
-          titleFontSize={17}
+          titleFontSize={18}
         />
 
         <View style={styles.contentPanel}>
