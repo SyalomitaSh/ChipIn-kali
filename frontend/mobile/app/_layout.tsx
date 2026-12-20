@@ -84,6 +84,12 @@ function RootLayoutNav() {
             options={{ headerShown: false }}
           />
 
+          {/* RECEIPTS */}
+          <Stack.Screen
+            name="(receipts)"
+            options={{ headerShown: false }}
+          />
+
           <Stack.Screen
             name="modal"
             options={{ presentation: 'modal' }}
