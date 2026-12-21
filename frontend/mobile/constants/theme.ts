@@ -1,45 +1,54 @@
-export const ThemeColors = {
-  // Brand & Primary
-  primary: '#30547C',
-  primaryDark: '#173B67',
-  primarySoft: '#EAF2F7',
-  accentTeal: '#07828E',
+export const BrandGradient = {
+  colors: ['#224973', '#496F9D', '#244166'] as const,
+  locations: [0, 0.58, 1] as const,
+  start: { x: 0, y: 0.5 },
+  end: { x: 1, y: 0.5 },
+} as const;
 
-  // Header Gradient
-  gradientStart: '#75C5E1',
-  gradientEnd: '#D5EDF5',
+export const ThemeColors = {
+  // Brand & Primary (Figma Linear Stops: 0% #224973, 58% #496F9D, 100% #244166)
+  primary: '#224973',
+  primaryMid: '#496F9D',
+  primaryDark: '#244166',
+  primarySoft: '#EDF2F8',
+  accentTeal: '#2D6B82',
+
+  // Header Gradient Stops
+  gradientStart: '#224973',
+  gradientMid: '#496F9D',
+  gradientEnd: '#244166',
 
   // Surfaces & Backgrounds
-  background: '#F4F8FA',
-  backgroundHome: '#F2F7FA',
+  background: '#F5F8FB',
+  backgroundHome: '#F3F7FB',
   surface: '#FFFFFF',
-  surfaceMuted: '#EDF4F7',
-  surfaceCardBlue: '#B7DCEC',
-  surfacePlaceholder: '#DCE6ED',
+  surfaceMuted: '#EDF2F8',
+  surfaceCardBlue: '#DCE6F2',
+  surfacePlaceholder: '#D7E2EE',
 
   // Text
-  textPrimary: '#172D42',
-  textHeading: '#263B59',
+  textPrimary: '#1A304A',
+  textHeading: '#244166',
   textDark: '#111827',
-  textSecondary: '#596C7D',
-  textMuted: '#8796A3',
-  textPlaceholder: '#9AA8B8',
+  textSecondary: '#5D6F82',
+  textMuted: '#8897A6',
+  textPlaceholder: '#94A3B3',
   textOnPrimary: '#FFFFFF',
 
   // Borders & Dividers
-  border: '#D7E2EA',
-  borderDashed: '#B7C9D5',
-  divider: '#E4EBF0',
+  border: '#D2DDE8',
+  borderDashed: '#B5C5D6',
+  divider: '#E4ECF3',
   dividerDark: '#D1D5DB',
   dividerVertical: '#AEB8C2',
 
   // Semantic / Status
   success: '#4FCB87',
   successText: '#0E3C2D',
-  pending: '#344960',
+  pending: '#244166',
   pendingText: '#FFFFFF',
-  neutralBadge: '#E4EBF0',
-  neutralBadgeText: '#596C7D',
+  neutralBadge: '#E4ECF3',
+  neutralBadgeText: '#5D6F82',
   danger: '#D93025',
   dangerSoft: '#FDECEC',
   notificationDot: '#FF5B5B',

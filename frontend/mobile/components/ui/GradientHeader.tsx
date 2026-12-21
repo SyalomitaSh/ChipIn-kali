@@ -2,9 +2,10 @@ import { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FontFamilies, ThemeColors } from '@/constants/theme';
+import { BrandGradient, FontFamilies, ThemeColors } from '@/constants/theme';
 
 type GradientHeaderProps = {
   title: string;
@@ -23,14 +24,16 @@ export default function GradientHeader({
 
   return (
     <LinearGradient
-      colors={[ThemeColors.gradientStart, ThemeColors.gradientEnd]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
+      colors={BrandGradient.colors}
+      locations={BrandGradient.locations}
+      start={BrandGradient.start}
+      end={BrandGradient.end}
       style={[
         styles.container,
         { paddingTop: insets.top + 12 },
       ]}
     >
+      <StatusBar style="light" />
       <View style={styles.content}>
         {onBack ? (
           <Pressable
@@ -46,7 +49,7 @@ export default function GradientHeader({
             <Ionicons
               name="chevron-back"
               size={22}
-              color={ThemeColors.textPrimary}
+              color={ThemeColors.primaryDark}
             />
           </Pressable>
         ) : (
@@ -85,12 +88,12 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: ThemeColors.background,
+    backgroundColor: ThemeColors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconButtonPressed: {
-    opacity: 0.75,
+    opacity: 0.78,
   },
   rightContainer: {
     minWidth: 38,
@@ -106,6 +109,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: FontFamilies.bold,
     lineHeight: 24,
-    color: ThemeColors.textPrimary,
+    color: ThemeColors.textOnPrimary,
   },
 });

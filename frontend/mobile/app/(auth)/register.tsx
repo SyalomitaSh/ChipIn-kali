@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
     View,
     Text,
@@ -10,13 +10,19 @@ import {
     ScrollView,
     Image
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { register } from '@/services/auth.service';
 import { ApiError } from '@/services/api';
+import {
+    clearPendingJoinCode,
+    getPendingJoinCode,
+} from '@/services/invite.service';
 
 import AuthInput from '@/components/auth/AuthInput';
 import AuthButton from '@/components/auth/AuthButton';
-import { FontFamilies } from '@/constants/theme';
+import { FontFamilies, ThemeColors } from '@/constants/theme';
 
 export default function RegisterScreen() {
     const router = useRouter();
@@ -28,6 +34,29 @@ export default function RegisterScreen() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [agreeToTerms, setAgreeToTerms] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
+
+    useFocusEffect(
+        useCallback(() => {
+            let isMounted = true;
+            getPendingJoinCode()
+                .then((code) => {
+                    if (isMounted) setPendingJoinCode(code);
+                })
+                .catch(() => {
+                    if (isMounted) setPendingJoinCode(null);
+                });
+
+            return () => {
+                isMounted = false;
+            };
+        }, []),
+    );
+
+    const handleDismissPendingInvite = async () => {
+        await clearPendingJoinCode();
+        setPendingJoinCode(null);
+    };
 
     const [errors, setErrors] = useState({
         fullName: '',
@@ -120,7 +149,9 @@ export default function RegisterScreen() {
             if (response.data.requires_email_confirmation) {
                 Alert.alert(
                     'Registration Successful',
-                    'Please check your email to confirm your account.',
+                    pendingJoinCode
+                        ? 'Please confirm your email, then sign in to automatically join the group.'
+                        : 'Please check your email to confirm your account.',
                     [
                         {
                             text: 'OK',
@@ -134,7 +165,9 @@ export default function RegisterScreen() {
 
             Alert.alert(
                 'Registration Successful',
-                'Your account has been created. Please sign in to continue.',
+                pendingJoinCode
+                    ? 'Your account has been created. Sign in next to automatically join the group.'
+                    : 'Your account has been created. Please sign in to continue.',
                 [
                     {
                         text: 'OK',
@@ -185,6 +218,7 @@ export default function RegisterScreen() {
             style={styles.screen}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
+            <StatusBar style="dark" />
             <ScrollView
                 contentContainerStyle={styles.scrollContent}
                 keyboardShouldPersistTaps="handled"
@@ -198,6 +232,37 @@ export default function RegisterScreen() {
                             Start splitting bills and tracking shared expenses effortlessly.
                         </Text>
                     </View>
+
+                    {/* Pending Group Invite Banner (BL-05 AC #5) */}
+                    {pendingJoinCode ? (
+                        <View style={styles.pendingBanner}>
+                            <Ionicons
+                                name="people-outline"
+                                size={18}
+                                color={ThemeColors.primary}
+                            />
+                            <Text style={styles.pendingBannerText}>
+                                Create your account, then sign in to automatically
+                                join group (Code:{' '}
+                                <Text style={styles.pendingBannerCode}>
+                                    {pendingJoinCode}
+                                </Text>
+                                ).
+                            </Text>
+                            <Pressable
+                                onPress={handleDismissPendingInvite}
+                                hitSlop={8}
+                                accessibilityRole="button"
+                                accessibilityLabel="Cancel pending group invite"
+                            >
+                                <Ionicons
+                                    name="close"
+                                    size={16}
+                                    color={ThemeColors.textSecondary}
+                                />
+                            </Pressable>
+                        </View>
+                    ) : null}
 
                     {/* Register Form */}
                     <View style={styles.form}>
@@ -379,7 +444,7 @@ const styles = StyleSheet.create({
     title: {
         fontFamily: FontFamilies.display,
         fontSize: 30,
-        color: '#173B67',
+        color: ThemeColors.primaryDark,
         marginBottom: 10,
         textAlign: 'center'
     },
@@ -417,8 +482,8 @@ const styles = StyleSheet.create({
         justifyContent: 'center'
     },
     checkboxChecked: {
-        backgroundColor: '#173B67',
-        borderColor: '#173B67',
+        backgroundColor: ThemeColors.primary,
+        borderColor: ThemeColors.primary,
     },
     checkmark: {
         fontFamily: FontFamilies.bold,
@@ -433,7 +498,7 @@ const styles = StyleSheet.create({
     },
     termsLink: {
         fontFamily: FontFamilies.semiBold,
-        color: '#173B67',
+        color: ThemeColors.primary,
     },
     errorText: {
         fontFamily: FontFamilies.regular,
@@ -482,6 +547,29 @@ const styles = StyleSheet.create({
     loginText: {
         fontFamily: FontFamilies.bold,
         fontSize: 13,
-        color: '#173B67',
+        color: ThemeColors.primary,
+    },
+    pendingBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        backgroundColor: ThemeColors.primarySoft,
+        borderWidth: 1,
+        borderColor: ThemeColors.border,
+        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        marginBottom: 22,
+    },
+    pendingBannerText: {
+        flex: 1,
+        fontFamily: FontFamilies.regular,
+        fontSize: 12,
+        lineHeight: 17,
+        color: ThemeColors.textPrimary,
+    },
+    pendingBannerCode: {
+        fontFamily: FontFamilies.semiBold,
+        color: ThemeColors.primaryDark,
     },
 });

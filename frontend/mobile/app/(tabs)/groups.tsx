@@ -12,10 +12,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AppButton from '@/components/ui/AppButton';
 import {
+  BrandGradient,
   FontFamilies,
   Radius,
   Spacing,
@@ -334,24 +336,35 @@ export default function GroupsListScreen() {
           Create a new group or join one with an invite code to start splitting
           bills together.
         </Text>
-        <AppButton
-          title="Create Group"
-          variant="primary"
-          size="small"
-          onPress={() => router.push('/(groups)/create')}
-          style={styles.stateActionButton}
-        />
+        <View style={styles.emptyActionsRow}>
+          <AppButton
+            title="Create Group"
+            variant="primary"
+            size="small"
+            onPress={() => router.push('/(groups)/create')}
+            style={styles.stateActionButton}
+          />
+          <AppButton
+            title="Join with Code"
+            variant="outline"
+            size="small"
+            onPress={() => router.push('/join')}
+            style={styles.stateActionButton}
+          />
+        </View>
       </View>
     );
   };
 
   return (
     <View style={styles.container}>
+      <StatusBar style="light" />
       {/* HEADER WITH GRADIENT & SEARCH */}
       <LinearGradient
-        colors={[ThemeColors.gradientStart, ThemeColors.gradientEnd]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
+        colors={BrandGradient.colors}
+        locations={BrandGradient.locations}
+        start={BrandGradient.start}
+        end={BrandGradient.end}
         style={[
           styles.headerBackground,
           { paddingTop: insets.top + 28 },
@@ -371,7 +384,7 @@ export default function GroupsListScreen() {
             <Ionicons
               name="chevron-back"
               size={20}
-              color={ThemeColors.textPrimary}
+              color={ThemeColors.primaryDark}
             />
           </Pressable>
 
@@ -466,7 +479,7 @@ export default function GroupsListScreen() {
           })}
         </View>
 
-        {/* Result count & background loading indicator */}
+        {/* Result count, background loading indicator, & quick Join with code action */}
         {!isLoading && (groups.length > 0 || isFetchingUpdate) ? (
           <View style={styles.summaryRow}>
             <Text style={styles.summaryText}>
@@ -474,9 +487,29 @@ export default function GroupsListScreen() {
               {debouncedSearch ? ` for "${debouncedSearch}"` : ''}
             </Text>
 
-            {isFetchingUpdate ? (
-              <ActivityIndicator size="small" color={ThemeColors.primary} />
-            ) : null}
+            <View style={styles.summaryActions}>
+              {isFetchingUpdate ? (
+                <ActivityIndicator size="small" color={ThemeColors.primary} />
+              ) : null}
+
+              <Pressable
+                onPress={() => router.push('/join')}
+                style={({ pressed }) => [
+                  styles.joinCodeChip,
+                  pressed && styles.circleButtonPressed,
+                ]}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Join group with invite code"
+              >
+                <Ionicons
+                  name="enter-outline"
+                  size={14}
+                  color={ThemeColors.primary}
+                />
+                <Text style={styles.joinCodeChipText}>Join with code</Text>
+              </Pressable>
+            </View>
           </View>
         ) : null}
 
@@ -534,7 +567,7 @@ export default function GroupsListScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: ThemeColors.gradientEnd,
+    backgroundColor: ThemeColors.background,
   },
 
   // Header
@@ -551,7 +584,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: ThemeColors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -562,13 +595,13 @@ const styles = StyleSheet.create({
     fontFamily: FontFamilies.bold,
     fontSize: 23,
     lineHeight: 29,
-    color: ThemeColors.textPrimary,
+    color: ThemeColors.textOnPrimary,
   },
   headerSubtitle: {
     fontFamily: FontFamilies.regular,
     fontSize: 12,
     lineHeight: 17,
-    color: '#3E5E76',
+    color: 'rgba(255, 255, 255, 0.84)',
     marginTop: 2,
   },
   addButton: {
@@ -670,6 +703,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: ThemeColors.textSecondary,
   },
+  summaryActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  joinCodeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+    backgroundColor: ThemeColors.primarySoft,
+    borderWidth: 1,
+    borderColor: ThemeColors.border,
+  },
+  joinCodeChipText: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: 11,
+    color: ThemeColors.primary,
+  },
+  emptyActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
   inlineWarning: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -699,10 +760,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: '#EAF4FA',
+    backgroundColor: ThemeColors.primarySoft,
     borderRadius: Radius.xl,
     borderWidth: 1,
-    borderColor: '#DCEBF4',
+    borderColor: ThemeColors.border,
     paddingVertical: 15,
     paddingHorizontal: 16,
     marginBottom: 12,

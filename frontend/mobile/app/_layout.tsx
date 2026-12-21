@@ -84,6 +84,12 @@ function RootLayoutNav() {
             options={{ headerShown: false }}
           />
 
+          {/* JOIN GROUP (BL-05, supports public deep link /join/:joinCode) */}
+          <Stack.Screen
+            name="join"
+            options={{ headerShown: false }}
+          />
+
           <Stack.Screen
             name="modal"
             options={{ presentation: 'modal' }}

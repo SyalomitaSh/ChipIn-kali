@@ -27,7 +27,7 @@ const BUMP_HEIGHT = 26;
 const FAB_SIZE = 58;
 
 type MenuActionItem = {
-  key: 'Scan Receipt' | 'Add Friend' | 'Create Group';
+  key: 'Scan Receipt' | 'Add Friend' | 'Create Group' | 'Join Group';
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
 };
@@ -36,6 +36,7 @@ const NEW_MENU_ITEMS: MenuActionItem[] = [
   { key: 'Scan Receipt', label: 'Scan Receipt', icon: 'scan-outline' },
   { key: 'Add Friend', label: 'Add Friend', icon: 'person-add-outline' },
   { key: 'Create Group', label: 'Create Group', icon: 'people-outline' },
+  { key: 'Join Group', label: 'Join Group', icon: 'enter-outline' },
 ];
 
 export default function TabLayout() {
@@ -137,6 +138,11 @@ export default function TabLayout() {
 
     if (action === 'Create Group') {
       router.push('/(groups)/create');
+      return;
+    }
+
+    if (action === 'Join Group') {
+      router.push('/join');
       return;
     }
 
