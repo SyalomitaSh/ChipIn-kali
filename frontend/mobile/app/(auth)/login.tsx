@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 
 import AuthInput from '@/components/auth/AuthInput';
 import AuthButton from '@/components/auth/AuthButton';
+import { FontFamilies } from '@/constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { ApiError } from '../../services/api';
 
@@ -262,7 +263,7 @@ const styles = StyleSheet.create({
         marginBottom: 40,
     },
     title: {
-        fontFamily: 'Montreux',
+        fontFamily: FontFamilies.display,
         fontSize: 30,
         color: '#173B67',
         marginBottom: 10,
@@ -270,13 +271,13 @@ const styles = StyleSheet.create({
     },
 
     subtitle: {
-        fontFamily: 'MontserratRegular',
+        fontFamily: FontFamilies.regular,
         fontSize: 14,
         color: '#777777',
         lineHeight: 21,
         textAlign: 'center',
         maxWidth: 360,
-        paddingHorizontal: 44
+        paddingHorizontal: 20
     },
     form: {
         width: '100%',
@@ -307,18 +308,19 @@ const styles = StyleSheet.create({
         borderColor: '#173B67',
     },
     checkmark: {
+        fontFamily: FontFamilies.bold,
         color: '#FFFFFF',
         fontSize: 12,
-        fontWeight: '700',
     },
     rememberText: {
+        fontFamily: FontFamilies.regular,
         fontSize: 12,
         color: '#555555',
     },
     forgotText: {
+        fontFamily: FontFamilies.semiBold,
         fontSize: 12,
         color: '#173B67',
-        fontWeight: '600',
     },
     signInButton: {
         marginBottom: 0,
@@ -335,6 +337,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#DDDDDD',
     },
     dividerText: {
+        fontFamily: FontFamilies.regular,
         fontSize: 12,
         color: '#999999',
         marginHorizontal: 14,
@@ -353,12 +356,13 @@ const styles = StyleSheet.create({
         marginTop: 24,
     },
     footerText: {
+        fontFamily: FontFamilies.regular,
         fontSize: 13,
         color: '#777777',
     },
     registerText: {
+        fontFamily: FontFamilies.bold,
         fontSize: 13,
-        fontWeight: '700',
         color: '#173B67',
     },
 });

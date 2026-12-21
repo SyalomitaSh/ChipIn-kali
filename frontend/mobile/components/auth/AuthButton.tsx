@@ -7,6 +7,7 @@ import {
     ViewStyle,
 } from 'react-native';
 import { ReactNode } from 'react';
+import { FontFamilies } from '@/constants/theme';
 
 type AuthButtonProps = {
     title: string;
@@ -89,9 +90,8 @@ const styles = StyleSheet.create({
         marginRight: 10,
     },
     buttonText: {
-        fontFamily: 'MontserratBold',
+        fontFamily: FontFamilies.bold,
         fontSize: 15,
-        fontWeight: 'normal',
     },
     primaryText: {
         color: '#FFFFFF',

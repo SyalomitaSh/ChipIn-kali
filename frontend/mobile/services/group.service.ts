@@ -1,4 +1,4 @@
-import { authenticatedRequest } from './api';
+import { apiRequest, authenticatedRequest } from './api';
 
 export type GroupBackground = {
   id: string;
@@ -75,6 +75,7 @@ export type MyGroupSummary = {
   name: string;
   description: string | null;
   background_id: string | null;
+  join_code?: string | null;
   created_by: string;
   created_at: string;
   total_members: number;
@@ -114,6 +115,64 @@ export type GroupMembersResponse = {
     members: GroupMemberItem[];
   };
 };
+
+export type JoinGroupPreviewResponse = {
+  success: boolean;
+  data: {
+    invitation: {
+      join_code: string;
+      expires_at: string | null;
+    };
+    group: {
+      id: string;
+      name: string;
+      description: string | null;
+      created_by: string;
+      created_at: string;
+    };
+  };
+};
+
+export type JoinGroupResponse = {
+  success: boolean;
+  data: {
+    group: {
+      id: string;
+      name: string;
+    };
+    membership: GroupMembership;
+    already_member: boolean;
+    message: string;
+  };
+};
+
+/**
+ * BL-05: GET /api/groups/join/:joinCode (Public)
+ * Validates a join code and returns group preview info without requiring login.
+ */
+export async function getJoinGroupPreview(
+  joinCode: string,
+): Promise<JoinGroupPreviewResponse> {
+  const normalized = joinCode.trim().toUpperCase();
+  return apiRequest<JoinGroupPreviewResponse>(
+    `/groups/join/${encodeURIComponent(normalized)}`,
+    { method: 'GET' },
+  );
+}
+
+/**
+ * BL-05: POST /api/groups/join/:joinCode (Private)
+ * Joins the authenticated user to the group using a valid join code.
+ */
+export async function joinGroupByCode(
+  joinCode: string,
+): Promise<JoinGroupResponse> {
+  const normalized = joinCode.trim().toUpperCase();
+  return authenticatedRequest<JoinGroupResponse>(
+    `/groups/join/${encodeURIComponent(normalized)}`,
+    { method: 'POST' },
+  );
+}
 
 /**
  * BL-07: GET /api/groups/:groupId/members

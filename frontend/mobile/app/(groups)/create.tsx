@@ -35,6 +35,7 @@ import {
   getGroupBackgrounds,
   type GroupBackground,
 } from '@/services/group.service';
+import { saveGroupJoinCode } from '@/services/invite.service';
 
 const MIN_GROUP_NAME_LENGTH = 2;
 const MAX_GROUP_NAME_LENGTH = 100;
@@ -234,6 +235,11 @@ export default function CreateGroupScreen() {
       });
 
       const createdGroup = response.data.group;
+
+      if (createdGroup.join_code) {
+        await saveGroupJoinCode(createdGroup.id, createdGroup.join_code);
+      }
+
       const inviteInfo = createdGroup.join_code
         ? `\nInvite code: ${createdGroup.join_code}`
         : '';
@@ -335,7 +341,7 @@ export default function CreateGroupScreen() {
       <GradientHeader
         title="Create Group"
         onBack={() => router.back()}
-        titleFontSize={19}
+        titleFontSize={18}
       />
 
       {/* MAIN CONTENT PANEL */}
