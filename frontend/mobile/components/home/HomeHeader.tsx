@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { FontFamilies, Spacing, ThemeColors } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { resolveAvatarUrl } from '@/services/user.service';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -21,13 +22,14 @@ function getInitials(name?: string | null): string {
 export default function HomeHeader() {
   const { user } = useAuth();
   const displayName = user?.full_name || user?.username || 'User';
+  const resolvedAvatar = resolveAvatarUrl(user?.avatar_url, user?.updated_at);
 
   return (
     <View style={styles.container}>
       <View style={styles.userSection}>
-        {user?.avatar_url ? (
+        {resolvedAvatar ? (
           <Image
-            source={{ uri: user.avatar_url }}
+            source={{ uri: resolvedAvatar }}
             style={styles.avatar}
           />
         ) : (

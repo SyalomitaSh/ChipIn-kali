@@ -78,6 +78,12 @@ function RootLayoutNav() {
             options={{ headerShown: false }}
           />
 
+          {/* PROFILE */}
+          <Stack.Screen
+            name="(profile)"
+            options={{ headerShown: false }}
+          />
+
           <Stack.Screen
             name="modal"
             options={{ presentation: 'modal' }}

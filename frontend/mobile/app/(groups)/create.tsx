@@ -37,6 +37,9 @@ import {
 } from '@/services/group.service';
 import { saveGroupJoinCode } from '@/services/invite.service';
 
+import { resolveAvatarUrl } from '@/services/user.service';
+
+
 const MIN_GROUP_NAME_LENGTH = 2;
 const MAX_GROUP_NAME_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -331,6 +334,7 @@ export default function CreateGroupScreen() {
   };
 
   const todayIso = getTodayIsoDate();
+  const ownerAvatarUrl = resolveAvatarUrl(user?.avatar_url, user?.updated_at);
 
   return (
     <KeyboardAvoidingView
@@ -708,9 +712,9 @@ export default function CreateGroupScreen() {
           {/* Current user (Group admin) */}
           <View style={styles.memberRow}>
             <View style={styles.memberInfo}>
-              {user?.avatar_url ? (
+              {ownerAvatarUrl ? (
                 <Image
-                  source={{ uri: user.avatar_url }}
+                  source={{ uri: ownerAvatarUrl }}
                   style={styles.memberAvatar}
                 />
               ) : (

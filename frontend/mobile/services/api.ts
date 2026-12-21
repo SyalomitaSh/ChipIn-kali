@@ -63,6 +63,50 @@ function notifySessionExpired() {
   sessionExpiredHandler?.();
 }
 
+function sendFormDataRequest(
+  url: string,
+  method: HttpMethod,
+  formData: FormData,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<{ ok: boolean; status: number; rawText: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.timeout = timeoutMs;
+
+    xhr.setRequestHeader('Accept', 'application/json');
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() === 'content-type') continue;
+      xhr.setRequestHeader(key, value);
+    }
+
+    xhr.onload = () => {
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        status: xhr.status,
+        rawText: typeof xhr.responseText === 'string' ? xhr.responseText : '',
+      });
+    };
+
+    xhr.ontimeout = () => {
+      reject(
+        new ApiError(
+          'Koneksi ke server habis waktu. Silakan coba lagi.',
+          408,
+          'REQUEST_TIMEOUT',
+        ),
+      );
+    };
+
+    xhr.onerror = () => {
+      reject(new TypeError('Network request failed'));
+    };
+
+    xhr.send(formData);
+  });
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: ApiOptions = {},
@@ -84,61 +128,73 @@ export async function apiRequest<T>(
     ...headers,
   };
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  let responseOk = false;
+  let responseStatus = 0;
+  let rawText = '';
 
-  let response: Response;
-
-  try {
-    response = await fetch(`${API_URL}${endpoint}`, {
+  if (isFormData) {
+    // Use XMLHttpRequest for multipart/form-data to avoid Android React Native fetch FormData bugs
+    const xhrResult = await sendFormDataRequest(
+      `${API_URL}${endpoint}`,
       method,
-      headers: requestHeaders,
-      signal: controller.signal,
-      ...(body !== undefined
-        ? {
-            body: isFormData
-              ? (body as FormData)
-              : JSON.stringify(body),
-          }
-        : {}),
-    });
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new ApiError(
-        'Koneksi ke server habis waktu. Silakan coba lagi.',
-        408,
-        'REQUEST_TIMEOUT',
-      );
-    }
+      body as FormData,
+      requestHeaders,
+      timeoutMs,
+    );
+    responseOk = xhrResult.ok;
+    responseStatus = xhrResult.status;
+    rawText = xhrResult.rawText;
+  } else {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    throw error;
-  } finally {
-    clearTimeout(timeoutId);
+    try {
+      const response = await fetch(`${API_URL}${endpoint}`, {
+        method,
+        headers: requestHeaders,
+        signal: controller.signal,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      responseOk = response.ok;
+      responseStatus = response.status;
+      rawText = await response.text();
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new ApiError(
+          'Koneksi ke server habis waktu. Silakan coba lagi.',
+          408,
+          'REQUEST_TIMEOUT',
+        );
+      }
+
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
-  const rawText = await response.text();
   let data: Record<string, unknown> | null = null;
 
   if (rawText) {
     try {
       data = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
-      if (!response.ok) {
+      if (!responseOk) {
         throw new ApiError(
           'Terjadi kesalahan pada server.',
-          response.status,
+          responseStatus,
           'INVALID_RESPONSE',
         );
       }
       throw new ApiError(
         'Format respons server tidak valid.',
-        response.status,
+        responseStatus,
         'INVALID_JSON',
       );
     }
   }
 
-  if (!response.ok) {
+  if (!responseOk) {
     const rawError = data?.error;
 
     const errorMessage =
@@ -168,7 +224,7 @@ export async function apiRequest<T>(
 
     throw new ApiError(
       errorMessage,
-      response.status,
+      responseStatus,
       errorCode,
       errorDetails,
     );
