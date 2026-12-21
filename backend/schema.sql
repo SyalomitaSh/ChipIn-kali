@@ -108,7 +108,8 @@ create table public.transactions (
 );
 create table public.receipt_scans (
   id uuid primary key default gen_random_uuid(),
-  transaction_id uuid not null references public.transactions(id) on delete cascade,
+  group_id uuid references public.groups(id) on delete cascade,
+  transaction_id uuid references public.transactions(id) on delete cascade,
   uploaded_by uuid not null references public.profiles(id) on delete restrict,
   image_url text not null,
   ocr_result jsonb,
@@ -225,6 +226,7 @@ create index group_members_user_status_idx on public.group_members(user_id,statu
 create index group_invitations_group_status_idx on public.group_invitations(group_id,status);
 create index transactions_group_date_idx on public.transactions(group_id,transaction_date desc);
 create index receipt_scans_transaction_idx on public.receipt_scans(transaction_id);
+create index receipt_scans_group_idx on public.receipt_scans(group_id);
 create index transaction_items_transaction_idx on public.transaction_items(transaction_id);
 create index transaction_charges_transaction_idx on public.transaction_charges(transaction_id);
 create index item_allocations_user_idx on public.item_allocations(user_id);

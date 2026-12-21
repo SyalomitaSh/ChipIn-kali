@@ -209,7 +209,7 @@ Authorization: Bearer <access_token>
 | POST | `/api/auth/refresh` | – | BL-02 |
 | POST | `/api/auth/logout` | Bearer | BL-02 |
 | GET | `/api/users/me` | Bearer | BL-03 |
-| PATCH | `/api/users/me` | Bearer | BL-03 |
+| PATCH | `/api/users/me` | Bearer | BL-03 |\n| POST | `/api/transactions/:transactionId/receipt` | Bearer + active group member | BL-20 |
 
 ---
 
@@ -559,3 +559,15 @@ Jalankan migration `supabase/migrations/20261127000000_bl05_group_join_by_code.s
 
 
 ## BL-08 — List My Groups\n\nLihat `docs/BL-08-LIST-MY-GROUPS.md` untuk endpoint `GET /api/groups`, query search, filter status pembayaran, dan format response.\n
+
+## BL-20 — Upload Receipt
+
+Endpoint upload foto struk:
+
+`POST /api/transactions/:transactionId/receipt`
+
+Kirim `multipart/form-data` dengan field file `receipt`. Format yang diterima JPG, PNG, dan WebP dengan ukuran maksimal 5 MB. Pengguna harus menjadi anggota aktif grup dari transaksi tersebut.
+
+File disimpan di private Supabase Storage bucket `receipts`; metadata dicatat di `receipt_scans`. Jalankan migration `supabase/migrations/20261217000000_bl20_upload_receipt.sql` sebelum menggunakan endpoint.
+
+Dokumentasi pengujian dan detail response: `docs/BL-20-UPLOAD-RECEIPT.md`.
