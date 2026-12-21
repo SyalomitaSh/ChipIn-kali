@@ -36,7 +36,9 @@ import {
   type GroupBackground,
 } from '@/services/group.service';
 import { saveGroupJoinCode } from '@/services/invite.service';
+
 import { resolveAvatarUrl } from '@/services/user.service';
+
 
 const MIN_GROUP_NAME_LENGTH = 2;
 const MAX_GROUP_NAME_LENGTH = 100;
