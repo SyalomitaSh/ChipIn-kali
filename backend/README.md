@@ -210,6 +210,7 @@ Authorization: Bearer <access_token>
 | POST | `/api/auth/logout` | Bearer | BL-02 |
 | GET | `/api/users/me` | Bearer | BL-03 |
 | PATCH | `/api/users/me` | Bearer | BL-03 |
+| POST | `/api/groups/:groupId/receipts` | Bearer + active group member | BL-20 |
 
 ---
 
@@ -558,4 +559,19 @@ Lihat [`docs/BL-05-INVITE-GROUP-BY-LINK-CODE.md`](docs/BL-05-INVITE-GROUP-BY-LIN
 Jalankan migration `supabase/migrations/20261127000000_bl05_group_join_by_code.sql` sebelum menggunakan endpoint BL-05.
 
 
-## BL-08 — List My Groups\n\nLihat `docs/BL-08-LIST-MY-GROUPS.md` untuk endpoint `GET /api/groups`, query search, filter status pembayaran, dan format response.\n
+## BL-08 — List My Groups
+
+Lihat `docs/BL-08-LIST-MY-GROUPS.md` untuk endpoint `GET /api/groups`, query search, filter status pembayaran, dan format response.
+
+
+## BL-20 — Upload Receipt
+
+Endpoint upload foto struk sebelum transaksi dibuat:
+
+`POST /api/groups/:groupId/receipts`
+
+Kirim `multipart/form-data` dengan field file `receipt`. Format yang diterima JPG, PNG, dan WebP dengan ukuran maksimal 5 MB. Pengguna harus menjadi anggota aktif grup; pemeriksaan membership dilakukan sebelum file diproses Multer.
+
+File disimpan di private Supabase Storage bucket `receipts`; metadata dicatat di `receipt_scans`. Backend tidak mengembalikan signed URL maupun object path ke aplikasi. Untuk database existing, jalankan migration BL-20 sesuai urutan dan petunjuk di `docs/BL-20-UPLOAD-RECEIPT.md`.
+
+Dokumentasi pengujian dan detail response: `docs/BL-20-UPLOAD-RECEIPT.md`.
