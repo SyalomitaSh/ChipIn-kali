@@ -11,7 +11,7 @@ Pengguna aktif dalam group dapat mengunggah foto struk **sebelum transaksi dibua
 - Field file: `receipt`
 - Format: JPG/JPEG, PNG, WebP
 - Maksimal ukuran: 5 MB
-- Otorisasi: uploader harus menjadi anggota aktif group
+- Otorisasi: uploader harus menjadi anggota aktif group. Middleware `requireGroupMember` dijalankan sebelum Multer memproses file.
 
 ## Contoh Postman
 1. Method `POST`.
@@ -31,16 +31,14 @@ Pengguna aktif dalam group dapat mengunggah foto struk **sebelum transaksi dibua
       "group_id": "<group_uuid>",
       "transaction_id": null,
       "uploaded_by": "<user_uuid>",
-      "image_url": "<signed_url>",
       "status": "pending",
-      "scanned_at": "<timestamp>",
-      "url_expires_in": 3600
+      "scanned_at": "<timestamp>"
     }
   }
 }
 ```
 
-`image_url` pada response adalah signed URL selama 1 jam. Kolom `receipt_scans.image_url` menyimpan object path di private bucket, bukan signed URL.
+Aplikasi tidak menerima signed URL maupun object path. Kolom `receipt_scans.image_url` menyimpan object path di private bucket untuk kebutuhan pemrosesan backend/ML.
 
 ## Skenario pengujian
 | Skenario | Expected |
@@ -51,7 +49,8 @@ Pengguna aktif dalam group dapat mengunggah foto struk **sebelum transaksi dibua
 | File lebih dari 5 MB | 400 `FILE_TOO_LARGE` |
 | Tanpa access token / token invalid | 401 |
 | Group ID bukan UUID | 400 |
-| Group tidak ditemukan atau user bukan anggota aktif | 403 `GROUP_ACCESS_FORBIDDEN` (keanggotaan tidak ditemukan) |
+| User bukan anggota grup | 403 `FORBIDDEN` |
+| Keanggotaan user tidak aktif | 403 `GROUP_ACCESS_INACTIVE` |
 | Supabase Storage gagal | 500 `RECEIPT_UPLOAD_FAILED` |
 
 ## Database dan Storage
@@ -62,6 +61,8 @@ Pengguna aktif dalam group dapat mengunggah foto struk **sebelum transaksi dibua
 - `receipt_scans.status` dimulai dari `pending`.
 
 ## Migration
-Jalankan `supabase/migrations/20261217010000_bl20_receipt_upload_before_transaction.sql` pada database yang sudah berjalan. Migration menambahkan `group_id`, mengizinkan `transaction_id` bernilai NULL, dan membuat private bucket `receipts`.
+Untuk database existing, jalankan migration BL-20 sesuai urutan:
+1. `20261217000000_bl20_upload_receipt.sql` — membuat private bucket dan memberikan permission `SELECT, INSERT` ke `service_role`.
+2. `20261217010000_bl20_receipt_upload_before_transaction.sql` — menambahkan `group_id`, mengizinkan `transaction_id` bernilai NULL, memastikan bucket private, dan mengulang grant metadata secara idempotent agar migration ini aman bila diterapkan pada database existing.
 
-Untuk database baru yang dibangun dari `schema.sql`, definisi `receipt_scans` sudah disesuaikan. Jangan jalankan migration existing-database berulang sebagai pengganti initial schema.
+Untuk database baru yang dibangun dari `schema.sql`, gunakan initial schema lalu jalankan migration BL-20 sesuai prosedur setup project. Pastikan migration sudah diterapkan di Supabase sebelum endpoint digunakan.

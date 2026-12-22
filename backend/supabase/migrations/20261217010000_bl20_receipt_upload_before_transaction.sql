@@ -23,3 +23,5 @@ on conflict (id) do update set
   public = false,
   file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
+-- Backend accesses receipt metadata using the server-only service_role client.
+grant select, insert on table public.receipt_scans to service_role;

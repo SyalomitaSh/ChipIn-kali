@@ -3,7 +3,6 @@ import { supabaseAdmin } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 
 const RECEIPT_BUCKET = 'receipts';
-const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
 const fileExtensions = {
   'image/jpeg': 'jpg',
@@ -22,23 +21,7 @@ export const uploadGroupReceipt = async (req, res) => {
     throw new AppError(400, 'RECEIPT_REQUIRED', 'Foto struk wajib diunggah');
   }
 
-  const { data: membership, error: membershipError } = await supabaseAdmin
-    .from('group_members')
-    .select('id')
-    .eq('group_id', groupId)
-    .eq('user_id', userId)
-    .eq('status', 'active')
-    .maybeSingle();
-
-  if (membershipError) {
-    console.error('Check receipt uploader membership error:', membershipError);
-    throw new AppError(500, 'GROUP_ACCESS_CHECK_FAILED', 'Gagal memeriksa akses grup');
-  }
-
-  if (!membership) {
-    throw new AppError(403, 'GROUP_ACCESS_FORBIDDEN', 'Kamu bukan anggota aktif grup ini');
-  }
-
+  // Active group membership is verified by requireGroupMember before Multer runs.
   const extension = fileExtensions[file.mimetype];
   const storagePath = `${groupId}/${userId}/${randomUUID()}.${extension}`;
 
@@ -78,22 +61,14 @@ export const uploadGroupReceipt = async (req, res) => {
     throw new AppError(500, 'RECEIPT_RECORD_CREATE_FAILED', 'Foto terunggah tetapi gagal menyimpan data struk');
   }
 
-  const { data: signedUrlData, error: signedUrlError } = await supabaseAdmin.storage
-    .from(RECEIPT_BUCKET)
-    .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
-
-  if (signedUrlError) {
-    console.error('Create receipt signed URL error:', signedUrlError);
-  }
+  // Do not expose a signed URL or storage object path to the client.
+  // The private object remains available to trusted backend/ML processing.
+  const { image_url: _storagePath, ...publicReceiptScan } = receiptScan;
 
   return res.status(201).json({
     success: true,
     data: {
-      receipt_scan: {
-        ...receiptScan,
-        image_url: signedUrlData?.signedUrl ?? null,
-        url_expires_in: signedUrlData?.signedUrl ? SIGNED_URL_TTL_SECONDS : null,
-      },
+      receipt_scan: publicReceiptScan,
     },
   });
 };
