@@ -7,7 +7,7 @@ import {
     ViewStyle,
 } from 'react-native';
 import { ReactNode } from 'react';
-import { FontFamilies } from '@/constants/theme';
+import { FontFamilies, ThemeColors } from '@/constants/theme';
 
 type AuthButtonProps = {
     title: string;
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
         marginBottom: 12,
     },
     primaryButton: {
-        backgroundColor: '#173B67',
+        backgroundColor: ThemeColors.primary,
     },
     socialButton: {
         backgroundColor: '#FFFFFF',

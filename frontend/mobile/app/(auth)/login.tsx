@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
     View,
     Text,
@@ -11,13 +11,21 @@ import {
     Platform,
     ScrollView
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 
 import AuthInput from '@/components/auth/AuthInput';
 import AuthButton from '@/components/auth/AuthButton';
-import { FontFamilies } from '@/constants/theme';
+import { FontFamilies, ThemeColors } from '@/constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { ApiError } from '../../services/api';
+import { joinGroupByCode } from '@/services/group.service';
+import {
+    clearPendingJoinCode,
+    getPendingJoinCode,
+    saveGroupJoinCode,
+} from '@/services/invite.service';
 
 export default function LoginScreen() {
     const router = useRouter();
@@ -25,10 +33,33 @@ export default function LoginScreen() {
     const { signIn } = useAuth();
 
     const [isLoading, setIsLoading] = useState(false);
+    const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [rememberMe, setRememberMe] = useState(false);
+
+    useFocusEffect(
+        useCallback(() => {
+            let isMounted = true;
+            getPendingJoinCode()
+                .then((code) => {
+                    if (isMounted) setPendingJoinCode(code);
+                })
+                .catch(() => {
+                    if (isMounted) setPendingJoinCode(null);
+                });
+
+            return () => {
+                isMounted = false;
+            };
+        }, []),
+    );
+
+    const handleDismissPendingInvite = async () => {
+        await clearPendingJoinCode();
+        setPendingJoinCode(null);
+    };
 
     const [errors, setErrors] = useState({
         email: '',
@@ -63,6 +94,53 @@ export default function LoginScreen() {
             setIsLoading(true);
 
             await signIn(email.trim().toLowerCase(), password);
+
+            // BL-05 AC #5: Auto-join group if user came from an invite link before logging in
+            const pendingCode = await getPendingJoinCode();
+            if (pendingCode) {
+                await clearPendingJoinCode();
+                setPendingJoinCode(null);
+
+                try {
+                    const joinResponse = await joinGroupByCode(pendingCode);
+                    const { group, already_member, message } = joinResponse.data;
+
+                    await saveGroupJoinCode(group.id, pendingCode);
+
+                    Alert.alert(
+                        already_member ? 'Already a Member' : 'Joined Group!',
+                        message ||
+                            (already_member
+                                ? `You are already a member of ${group.name}.`
+                                : `Welcome back! You have automatically joined ${group.name}.`),
+                    );
+
+                    router.replace('/(tabs)');
+                    setTimeout(() => {
+                        router.push({
+                            pathname: '/(groups)/[groupId]',
+                            params: {
+                                groupId: group.id,
+                                name: group.name,
+                                joinCode: pendingCode,
+                            },
+                        });
+                    }, 80);
+                    return;
+                } catch (joinError) {
+                    const joinMessage =
+                        joinError instanceof ApiError
+                            ? joinError.message
+                            : 'Unable to join the group with this invite code.';
+
+                    Alert.alert(
+                        'Login Successful',
+                        `You are signed in, but joining the group failed: ${joinMessage}`,
+                    );
+                    router.replace('/(tabs)');
+                    return;
+                }
+            }
 
             Alert.alert(
                 'Login Successful',
@@ -122,6 +200,7 @@ export default function LoginScreen() {
             style={styles.screen}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
+            <StatusBar style="dark" />
             <ScrollView
                 contentContainerStyle={styles.scrollContent}
                 keyboardShouldPersistTaps="handled"
@@ -135,6 +214,36 @@ export default function LoginScreen() {
                             Log in to access your groups and active bills.
                         </Text>
                     </View>
+
+                    {/* Pending Group Invite Banner (BL-05 AC #5) */}
+                    {pendingJoinCode ? (
+                        <View style={styles.pendingBanner}>
+                            <Ionicons
+                                name="people-outline"
+                                size={18}
+                                color={ThemeColors.primary}
+                            />
+                            <Text style={styles.pendingBannerText}>
+                                Sign in to automatically join group (Code:{' '}
+                                <Text style={styles.pendingBannerCode}>
+                                    {pendingJoinCode}
+                                </Text>
+                                ).
+                            </Text>
+                            <Pressable
+                                onPress={handleDismissPendingInvite}
+                                hitSlop={8}
+                                accessibilityRole="button"
+                                accessibilityLabel="Cancel pending group invite"
+                            >
+                                <Ionicons
+                                    name="close"
+                                    size={16}
+                                    color={ThemeColors.textSecondary}
+                                />
+                            </Pressable>
+                        </View>
+                    ) : null}
 
                     {/* Login Form */}
                     <View style={styles.form}>
@@ -235,6 +344,18 @@ export default function LoginScreen() {
                             <Text style={styles.registerText}>Sign up</Text>
                         </Pressable>
                     </View>
+
+                    {/* Invite Code Preview Link (BL-05 AC #5) */}
+                    <View style={styles.inviteFooter}>
+                        <Text style={styles.footerText}>
+                            Have a group invite?{' '}
+                        </Text>
+                        <Pressable onPress={() => router.push('/join')}>
+                            <Text style={styles.inviteLinkText}>
+                                Join with code
+                            </Text>
+                        </Pressable>
+                    </View>
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>
@@ -265,7 +386,7 @@ const styles = StyleSheet.create({
     title: {
         fontFamily: FontFamilies.display,
         fontSize: 30,
-        color: '#173B67',
+        color: ThemeColors.primaryDark,
         marginBottom: 10,
         textAlign: 'center',
     },
@@ -304,8 +425,8 @@ const styles = StyleSheet.create({
         justifyContent: 'center'
     },
     checkboxChecked: {
-        backgroundColor: '#173B67',
-        borderColor: '#173B67',
+        backgroundColor: ThemeColors.primary,
+        borderColor: ThemeColors.primary,
     },
     checkmark: {
         fontFamily: FontFamilies.bold,
@@ -320,7 +441,7 @@ const styles = StyleSheet.create({
     forgotText: {
         fontFamily: FontFamilies.semiBold,
         fontSize: 12,
-        color: '#173B67',
+        color: ThemeColors.primary,
     },
     signInButton: {
         marginBottom: 0,
@@ -363,6 +484,40 @@ const styles = StyleSheet.create({
     registerText: {
         fontFamily: FontFamilies.bold,
         fontSize: 13,
-        color: '#173B67',
+        color: ThemeColors.primary,
+    },
+    pendingBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        backgroundColor: ThemeColors.primarySoft,
+        borderWidth: 1,
+        borderColor: ThemeColors.border,
+        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        marginBottom: 20,
+    },
+    pendingBannerText: {
+        flex: 1,
+        fontFamily: FontFamilies.regular,
+        fontSize: 12,
+        lineHeight: 17,
+        color: ThemeColors.textPrimary,
+    },
+    pendingBannerCode: {
+        fontFamily: FontFamilies.semiBold,
+        color: ThemeColors.primaryDark,
+    },
+    inviteFooter: {
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 12,
+    },
+    inviteLinkText: {
+        fontFamily: FontFamilies.semiBold,
+        fontSize: 13,
+        color: ThemeColors.primary,
     },
 });

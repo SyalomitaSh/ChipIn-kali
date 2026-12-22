@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { View, Image, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function SplashScreen() {
@@ -24,6 +25,7 @@ export default function SplashScreen() {
 
     return (
         <View style={styles.container}>
+            <StatusBar style="dark" />
             <Image
                 source={require('../assets/images/logo.png')}
                 style={styles.logo}

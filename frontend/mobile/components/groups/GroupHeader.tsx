@@ -34,7 +34,7 @@ export default function GroupHeader({
           <Ionicons
             name="settings-outline"
             size={19}
-            color={ThemeColors.textPrimary}
+            color={ThemeColors.primaryDark}
           />
         </Pressable>
       }
@@ -47,7 +47,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: ThemeColors.background,
+    backgroundColor: ThemeColors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },

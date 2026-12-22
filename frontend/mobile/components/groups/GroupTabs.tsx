@@ -46,7 +46,7 @@ export default function GroupTabs({
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    backgroundColor: '#EAF3F8',
+    backgroundColor: ThemeColors.primarySoft,
     borderRadius: Radius.pill,
     padding: 4,
     marginBottom: 20,

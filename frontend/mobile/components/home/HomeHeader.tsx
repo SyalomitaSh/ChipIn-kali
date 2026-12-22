@@ -94,9 +94,11 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     backgroundColor: ThemeColors.surfacePlaceholder,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
   },
   avatarFallback: {
-    backgroundColor: ThemeColors.primary,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -109,13 +111,13 @@ const styles = StyleSheet.create({
     fontFamily: FontFamilies.regular,
     fontSize: 13,
     lineHeight: 17,
-    color: ThemeColors.textHeading,
+    color: 'rgba(255, 255, 255, 0.82)',
   },
   name: {
     fontFamily: FontFamilies.semiBold,
     fontSize: 15,
     lineHeight: 20,
-    color: ThemeColors.textHeading,
+    color: ThemeColors.textOnPrimary,
   },
   notificationContainer: {
     position: 'relative',

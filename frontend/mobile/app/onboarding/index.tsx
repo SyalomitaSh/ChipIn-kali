@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FontFamilies } from '@/constants/theme';
+import { FontFamilies, ThemeColors } from '@/constants/theme';
 
 type OnboardingSlide = {
     image: number;
@@ -83,6 +84,7 @@ export default function OnboardingScreen() {
 
     return (
         <SafeAreaView style={styles.container}>
+            <StatusBar style="dark" />
             {/* Skip Button */}
             <View style={styles.header}>
                 <Pressable onPress={handleSkip} hitSlop={10}>
@@ -228,7 +230,7 @@ const styles = StyleSheet.create({
     },
 
     activeDot: {
-        backgroundColor: '#777777'
+        backgroundColor: ThemeColors.primary
     },
 
     footer: {
@@ -237,7 +239,7 @@ const styles = StyleSheet.create({
     },
 
     nextButton: {
-        backgroundColor: '#245078',
+        backgroundColor: ThemeColors.primary,
         borderRadius: 30,
         paddingVertical: 14,
         alignItems: 'center'

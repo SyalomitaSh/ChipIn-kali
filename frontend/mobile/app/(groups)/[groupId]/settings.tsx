@@ -390,7 +390,7 @@ export default function GroupSettingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: ThemeColors.gradientEnd,
+    backgroundColor: ThemeColors.background,
   },
   contentPanel: {
     flex: 1,

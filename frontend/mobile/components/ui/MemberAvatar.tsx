@@ -4,12 +4,12 @@ import { FontFamilies, ThemeColors } from '@/constants/theme';
 import { resolveAvatarUrl } from '@/services/user.service';
 
 const FALLBACK_PALETTE = [
-  '#30547C',
-  '#2E6E8E',
-  '#456990',
-  '#3B7A8C',
-  '#26466D',
-  '#52799B',
+  '#224973',
+  '#496F9D',
+  '#244166',
+  '#355D8A',
+  '#2D537B',
+  '#567AA5',
 ];
 
 function getInitials(name?: string | null): string {

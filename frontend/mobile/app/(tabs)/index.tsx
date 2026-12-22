@@ -7,13 +7,14 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import BalanceCard from '@/components/home/BalanceCard';
 import FriendsSection from '@/components/home/FriendsSection';
 import GroupsSection from '@/components/home/GroupsSection';
 import HomeHeader from '@/components/home/HomeHeader';
-import { ThemeColors } from '@/constants/theme';
+import { BrandGradient, ThemeColors } from '@/constants/theme';
 import { ApiError } from '@/services/api';
 import {
   getGroupBackgrounds,
@@ -96,10 +97,12 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
+      <StatusBar style="light" />
       <LinearGradient
-        colors={[ThemeColors.gradientStart, ThemeColors.gradientEnd]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
+        colors={BrandGradient.colors}
+        locations={BrandGradient.locations}
+        start={BrandGradient.start}
+        end={BrandGradient.end}
         style={[
           styles.headerBackground,
           { paddingTop: insets.top + 16 },
@@ -154,6 +157,8 @@ const styles = StyleSheet.create({
   },
   headerBackground: {
     paddingBottom: 22,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
   content: {
     flex: 1,

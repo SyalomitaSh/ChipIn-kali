@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     backgroundColor: ThemeColors.primarySoft,
   },
   adminPill: {
-    backgroundColor: '#E1F3F5',
+    backgroundColor: ThemeColors.primarySoft,
   },
   rolePillText: {
     fontFamily: FontFamilies.semiBold,
