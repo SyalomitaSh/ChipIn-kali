@@ -4,6 +4,5 @@ __pycache__
 .git
 .env
 datasets
-models
 notebooks
 tests
