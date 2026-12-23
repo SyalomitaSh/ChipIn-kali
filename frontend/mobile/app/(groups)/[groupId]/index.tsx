@@ -179,10 +179,13 @@ export default function GroupDetailScreen() {
   };
 
   const handleAddBill = () => {
-    Alert.alert(
-      'Add a Bill',
-      'Adding bills to a group will be available in an upcoming sprint.',
-    );
+    router.push({
+      pathname: '/(transactions)/new',
+      params: {
+        groupId,
+        groupName: displayGroupName,
+      },
+    });
   };
 
   // Dedicated BL-04 access blocked view (403 FORBIDDEN / GROUP_ACCESS_INACTIVE / 400 INVALID_GROUP_ID)
