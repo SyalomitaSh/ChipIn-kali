@@ -46,10 +46,13 @@ export default function ScanReceiptScreen() {
   const params = useLocalSearchParams<{
     groupId?: string | string[];
     groupName?: string | string[];
+    transactionId?: string | string[];
+    transactionTitle?: string | string[];
   }>();
 
   const initialGroupId = getFirstParam(params.groupId);
   const initialGroupName = getFirstParam(params.groupName);
+  const linkedTransactionTitle = getFirstParam(params.transactionTitle).trim();
 
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
@@ -328,6 +331,23 @@ export default function ScanReceiptScreen() {
             contentContainerStyle={styles.previewScrollContent}
             showsVerticalScrollIndicator={false}
           >
+            {/* Linked Transaction Context (when launched from BL-10 New Transaction) */}
+            {linkedTransactionTitle ? (
+              <View style={styles.transactionContextChip}>
+                <Ionicons
+                  name="receipt-outline"
+                  size={15}
+                  color={ThemeColors.primary}
+                />
+                <Text
+                  style={styles.transactionContextText}
+                  numberOfLines={1}
+                >
+                  Transaction: {linkedTransactionTitle}
+                </Text>
+              </View>
+            ) : null}
+
             {/* Preview Image Card */}
             <View style={styles.previewImageCard}>
               <Image
@@ -925,6 +945,24 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: ThemeColors.divider,
+  },
+  transactionContextChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: ThemeColors.primarySoft,
+    borderWidth: 1,
+    borderColor: ThemeColors.border,
+    borderRadius: Radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 14,
+  },
+  transactionContextText: {
+    flex: 1,
+    fontFamily: FontFamilies.semiBold,
+    fontSize: 13,
+    color: ThemeColors.primaryDark,
   },
   previewImage: {
     width: '100%',

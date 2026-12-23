@@ -180,7 +180,7 @@ export default function GroupDetailScreen() {
 
   const handleAddBill = () => {
     router.push({
-      pathname: '/(receipts)/scan',
+      pathname: '/(transactions)/new',
       params: {
         groupId,
         groupName: displayGroupName,
