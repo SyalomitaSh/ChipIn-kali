@@ -146,6 +146,11 @@ export default function TabLayout() {
       return;
     }
 
+    if (action === 'Scan Receipt') {
+      router.push('/(receipts)/scan');
+      return;
+    }
+
     Alert.alert(
       action,
       `${action} will be available in an upcoming update.`,
