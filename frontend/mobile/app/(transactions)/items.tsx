@@ -343,8 +343,9 @@ export default function TransactionItemsScreen() {
       return;
     }
 
+    const latestDraft = getLocalTransactionDraft(transactionId);
     const existingItemMap = new Map(
-      (existingDraft?.items ?? []).map((item) => [item.id, item]),
+      (latestDraft?.items ?? []).map((item) => [item.id, item]),
     );
 
     const finalizedItems: TransactionItemRecord[] = rows.map((row, index) => {
@@ -373,15 +374,18 @@ export default function TransactionItemsScreen() {
       inputMethod: isCheckMode ? 'ocr' : 'manual',
     });
 
-    const discountSummary =
-      totalItemDiscount > 0
-        ? `\nItem discounts: -Rp ${formatRupiahAmount(totalItemDiscount)}`
-        : '';
-
-    Alert.alert(
-      'Items Approved',
-      `${finalizedItems.length} ${finalizedItems.length === 1 ? 'item' : 'items'} saved for "${transactionTitle}".${discountSummary}\nSubtotal: Rp ${formatRupiahAmount(subtotal)}\n\nNext step (BL-09: Assign members per item) will connect directly here.`,
-    );
+    router.push({
+      pathname: '/(transactions)/assign',
+      params: {
+        transactionId,
+        ...(groupId ? { groupId } : {}),
+        ...(groupName ? { groupName } : {}),
+        title: transactionTitle,
+        ...(transactionDate ? { date: transactionDate } : {}),
+        paidByUserId,
+        ...(paidByName ? { paidByName } : {}),
+      },
+    });
   };
 
   const headerContextLabel = groupName
