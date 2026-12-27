@@ -266,11 +266,7 @@ export default function SelectGroupForBillScreen() {
         {/* Primary Continue CTA once a group is selected */}
         {groups.length > 0 ? (
           <AppButton
-            title={
-              selectedGroup
-                ? `Continue with ${selectedGroup.name}`
-                : 'Select a Group to Continue'
-            }
+            title="Continue"
             variant="primary"
             size="large"
             disabled={!selectedGroup}
