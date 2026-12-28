@@ -304,22 +304,18 @@ export default function AssignItemsScreen() {
 
     persistItems(items);
 
-    const breakdownLines = accumulationSummary.members
-      .map((entry) => {
-        const member = memberMap.get(entry.userId);
-        const label = member
-          ? member.isCurrentUser
-            ? `${member.name} (You)`
-            : member.name
-          : 'Member';
-        return `• ${label}: Rp ${formatRupiahAmount(entry.itemSubtotal)}`;
-      })
-      .join('\n');
-
-    Alert.alert(
-      'Split Assignments Saved',
-      `${breakdownLines}\n\nTotal: Rp ${formatRupiahAmount(accumulationSummary.totalAssignedSubtotal)}\n\nNext step (BL-13/14 Additional Charges & BL-16 Bill Summary) will connect directly here.`,
-    );
+    router.push({
+      pathname: '/(transactions)/bill',
+      params: {
+        transactionId,
+        ...(groupId ? { groupId } : {}),
+        ...(groupName ? { groupName } : {}),
+        title: transactionTitle,
+        ...(transactionDate ? { date: transactionDate } : {}),
+        paidByUserId,
+        ...(paidByName ? { paidByName } : {}),
+      },
+    });
   };
 
   // Formats the row subtitle matching Figma BL-12:
