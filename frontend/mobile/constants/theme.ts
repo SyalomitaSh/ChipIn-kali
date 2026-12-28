@@ -62,6 +62,66 @@ export const FontFamilies = {
   bold: 'MontserratBold',
 } as const;
 
+// Unified mobile-friendly typography scale calibrated to Figma Inspect ratios
+export const FontSizes = {
+  caption: 11,
+  body: 12,
+  sectionTitle: 13,
+  button: 14,
+  subtotalLabel: 15,
+  headerTitle: 16,
+  amountHighlight: 18,
+  displayLg: 24,
+} as const;
+
+export const Typography = {
+  headerTitle: {
+    fontFamily: FontFamilies.bold,
+    fontSize: FontSizes.headerTitle,
+    lineHeight: 22,
+  },
+  amountHighlight: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: FontSizes.amountHighlight,
+    lineHeight: 24,
+  },
+  subtotalLabel: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: FontSizes.subtotalLabel,
+    lineHeight: 21,
+  },
+  buttonPrimary: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: FontSizes.button,
+    lineHeight: 20,
+  },
+  sectionTitle: {
+    fontFamily: FontFamilies.medium,
+    fontSize: FontSizes.sectionTitle,
+    lineHeight: 19,
+  },
+  listTitle: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: FontSizes.sectionTitle,
+    lineHeight: 19,
+  },
+  inputText: {
+    fontFamily: FontFamilies.medium,
+    fontSize: FontSizes.body,
+    lineHeight: 18,
+  },
+  errorText: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: FontSizes.caption,
+    lineHeight: 15,
+  },
+  caption: {
+    fontFamily: FontFamilies.regular,
+    fontSize: FontSizes.caption,
+    lineHeight: 15,
+  },
+} as const;
+
 export const Spacing = {
   xs: 4,
   sm: 8,
