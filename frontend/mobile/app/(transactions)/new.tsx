@@ -27,9 +27,11 @@ import MemberAvatar from '@/components/ui/MemberAvatar';
 import {
   BrandGradient,
   FontFamilies,
+  FontSizes,
   Radius,
   Spacing,
   ThemeColors,
+  Typography,
 } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError } from '@/services/api';
@@ -83,7 +85,8 @@ export default function NewTransactionScreen() {
 
   // Form state (BL-10 AC #2, #3, #5)
   const [title, setTitle] = useState('');
-  const [selectedDate, setSelectedDate] = useState<string | null>(null); // null -> defaults to today (AC #3)
+  // null -> shows "Select Date" per Figma BL-10 (2), automatically resolves to today on submit (AC #3)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedPayer, setSelectedPayer] = useState<PayerOption | null>(null);
 
   // Validation errors
@@ -134,13 +137,15 @@ export default function NewTransactionScreen() {
 
   const payerOptions: PayerOption[] = useMemo(() => {
     if (linkedGroupId) {
-      return groupMembers.map((member) => ({
-        userId: member.user_id,
-        name: getMemberDisplayName(member),
-        username: member.username,
-        avatarUrl: member.avatar_url,
-        isCurrentUser: Boolean(user?.id && member.user_id === user.id),
-      }));
+      return groupMembers
+        .filter((m) => m.status === 'active')
+        .map((member) => ({
+          userId: member.user_id,
+          name: getMemberDisplayName(member),
+          username: member.username,
+          avatarUrl: member.avatar_url,
+          isCurrentUser: Boolean(user?.id && member.user_id === user.id),
+        }));
     }
 
     if (!user) return [];
@@ -155,8 +160,8 @@ export default function NewTransactionScreen() {
     ];
   }, [groupMembers, linkedGroupId, user]);
 
+  // Automatically defaults to today (YYYY-MM-DD) when selectedDate is left empty (BL-10 AC #3)
   const effectiveDate = resolveTransactionDate(selectedDate);
-  const isTodaySelected = effectiveDate === todayIso;
 
   const validateForm = (): boolean => {
     Keyboard.dismiss();
@@ -165,16 +170,16 @@ export default function NewTransactionScreen() {
     let isValid = true;
 
     if (!trimmedTitle) {
-      setTitleError('Transaction name is required.');
+      setTitleError('Bill name is required.');
       isValid = false;
     } else if (trimmedTitle.length < MIN_TITLE_LENGTH) {
       setTitleError(
-        `Transaction name must be at least ${MIN_TITLE_LENGTH} characters.`,
+        `Bill name must be at least ${MIN_TITLE_LENGTH} characters.`,
       );
       isValid = false;
     } else if (trimmedTitle.length > MAX_TITLE_LENGTH) {
       setTitleError(
-        `Transaction name must be at most ${MAX_TITLE_LENGTH} characters.`,
+        `Bill name must be at most ${MAX_TITLE_LENGTH} characters.`,
       );
       isValid = false;
     } else {
@@ -182,7 +187,7 @@ export default function NewTransactionScreen() {
     }
 
     if (!selectedPayer) {
-      setPayerError('Please select who paid for this transaction.');
+      setPayerError('Please select who paid for this bill.');
       isValid = false;
     } else {
       setPayerError('');
@@ -254,7 +259,7 @@ export default function NewTransactionScreen() {
         if (error.status === 401 || error.code === 'UNAUTHORIZED') {
           Alert.alert(
             'Session Expired',
-            'Please sign in again to create a transaction.',
+            'Please sign in again to create a bill.',
             [
               {
                 text: 'OK',
@@ -272,12 +277,12 @@ export default function NewTransactionScreen() {
         ) {
           Alert.alert(
             'Access Restricted',
-            'You must be an active member of this group to create a transaction.',
+            'You must be an active member of this group to create a bill.',
           );
           return;
         }
 
-        Alert.alert('Unable to Create Transaction', error.message);
+        Alert.alert('Unable to Create Bill', error.message);
       } else {
         Alert.alert(
           'Connection Error',
@@ -295,7 +300,7 @@ export default function NewTransactionScreen() {
     <View style={styles.screen}>
       <StatusBar style="light" />
 
-      {/* Curved Brand Gradient Header matching Figma BL-10 (2) */}
+      {/* Curved Brand Gradient Header matching updated Figma BL-10 (2): "New Bill" */}
       <LinearGradient
         colors={BrandGradient.colors}
         locations={BrandGradient.locations}
@@ -323,7 +328,7 @@ export default function NewTransactionScreen() {
           </Pressable>
 
           <View style={styles.headerCenter}>
-            <Text style={styles.headerTitle}>New Transaction</Text>
+            <Text style={styles.headerTitle}>New Bill</Text>
             <View style={styles.contextPill}>
               <Ionicons
                 name={linkedGroupName ? 'people-outline' : 'person-outline'}
@@ -354,14 +359,14 @@ export default function NewTransactionScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Transaction name (BL-10 AC #2) */}
+          {/* Bill name (updated Figma BL-10 (2) & AC #2) */}
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Transaction name</Text>
+            <Text style={styles.fieldLabel}>Bill name</Text>
 
             <View
               style={[
                 styles.nameInputWrap,
-                titleError ? styles.nameInputWrapError : null,
+                titleError ? styles.inputErrorBorder : null,
               ]}
             >
               <TextInput
@@ -383,7 +388,7 @@ export default function NewTransactionScreen() {
                   onPress={() => setTitle('')}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel="Clear transaction name"
+                  accessibilityLabel="Clear bill name"
                 >
                   <Ionicons
                     name="close-circle"
@@ -399,90 +404,87 @@ export default function NewTransactionScreen() {
             ) : null}
           </View>
 
-          {/* Paid by Row (BL-10 AC #5 — matches Figma BL-10 (2)) */}
-          <View style={styles.metaGroup}>
-            <View style={styles.inlineRow}>
-              <Text style={styles.rowLabel}>Paid by</Text>
+          {/* 2-Column Side-by-Side Row: Paid by + Bill Date (updated Figma BL-10 (2)) */}
+          <View style={styles.twoColumnSection}>
+            <View style={styles.twoColumnRow}>
+              {/* Left Column: Paid by */}
+              <View style={styles.halfColumn}>
+                <Text style={styles.fieldLabel}>Paid by</Text>
 
-              <Pressable
-                onPress={handleOpenPayerPicker}
-                disabled={isSubmitting}
-                style={({ pressed }) => [
-                  styles.payerTrigger,
-                  pressed && styles.pressed,
-                ]}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel="Select who paid"
-              >
-                {selectedPayer ? (
-                  <>
-                    <MemberAvatar
-                      name={selectedPayer.name}
-                      uri={selectedPayer.avatarUrl}
-                      size={32}
-                      seed={selectedPayer.userId}
-                    />
-                    <Text style={styles.payerSelectedName} numberOfLines={1}>
-                      {selectedPayer.isCurrentUser
+                <Pressable
+                  onPress={handleOpenPayerPicker}
+                  disabled={isSubmitting}
+                  style={({ pressed }) => [
+                    styles.selectBox,
+                    payerError ? styles.inputErrorBorder : null,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Select who paid"
+                >
+                  <Text
+                    style={[
+                      styles.selectBoxText,
+                      !selectedPayer && styles.selectBoxPlaceholder,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {selectedPayer
+                      ? selectedPayer.isCurrentUser
                         ? `${selectedPayer.name} (You)`
-                        : selectedPayer.name}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.unassignedDot} />
-                    <Text style={styles.unassignedText}>Unassigned</Text>
-                  </>
-                )}
+                        : selectedPayer.name
+                      : 'Unassigned'}
+                  </Text>
 
-                <Ionicons
-                  name="chevron-down"
-                  size={16}
-                  color={ThemeColors.textSecondary}
-                />
-              </Pressable>
+                  <Ionicons
+                    name="caret-down"
+                    size={12}
+                    color={ThemeColors.textSecondary}
+                  />
+                </Pressable>
+              </View>
+
+              {/* Right Column: Bill Date */}
+              <View style={styles.halfColumn}>
+                <Text style={styles.fieldLabel}>Bill Date</Text>
+
+                <Pressable
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setIsDateModalVisible(true);
+                  }}
+                  disabled={isSubmitting}
+                  style={({ pressed }) => [
+                    styles.selectBox,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Select bill date"
+                >
+                  <Text
+                    style={[
+                      styles.selectBoxText,
+                      !selectedDate && styles.selectBoxPlaceholder,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {selectedDate
+                      ? formatDisplayDate(selectedDate)
+                      : 'Select Date'}
+                  </Text>
+
+                  <Ionicons
+                    name="calendar-outline"
+                    size={16}
+                    color={ThemeColors.textPrimary}
+                  />
+                </Pressable>
+              </View>
             </View>
 
             {payerError ? (
               <Text style={styles.errorText}>{payerError}</Text>
             ) : null}
-
-            {/* Date Row (BL-10 AC #3: optional picker, automatically defaults to today) */}
-            <View style={styles.inlineRow}>
-              <Text style={styles.rowLabel}>Date</Text>
-
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  setIsDateModalVisible(true);
-                }}
-                disabled={isSubmitting}
-                style={({ pressed }) => [
-                  styles.dateTrigger,
-                  pressed && styles.pressed,
-                ]}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel="Select transaction date"
-              >
-                <Ionicons
-                  name="calendar-outline"
-                  size={16}
-                  color={ThemeColors.primary}
-                />
-                <Text style={styles.dateValueText}>
-                  {isTodaySelected
-                    ? `Today · ${formatDisplayDate(effectiveDate)}`
-                    : formatDisplayDate(effectiveDate)}
-                </Text>
-                <Ionicons
-                  name="chevron-down"
-                  size={15}
-                  color={ThemeColors.textSecondary}
-                />
-              </Pressable>
-            </View>
           </View>
 
           {/* Ticket-Notched Gradient Card: Scan receipt (Figma BL-10 (2) & AC #4) */}
@@ -682,11 +684,11 @@ export default function NewTransactionScreen() {
         </View>
       </Modal>
 
-      {/* Date Picker Modal (BL-10 AC #3: clearing resets to Today default) */}
+      {/* Date Picker Modal (BL-10 AC #3: leaving empty or clearing defaults to Today on submit) */}
       <DatePickerModal
         visible={isDateModalVisible}
-        title="Transaction Date"
-        value={effectiveDate}
+        title="Bill Date"
+        value={selectedDate ?? todayIso}
         maxDate={todayIso}
         onSelect={(isoDate) => {
           setSelectedDate(isoDate);
@@ -721,7 +723,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   headerContent: {
-    minHeight: 56,
+    minHeight: 54,
     paddingHorizontal: Spacing.screenHorizontal,
     flexDirection: 'row',
     alignItems: 'center',
@@ -739,13 +741,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     marginHorizontal: 10,
-    gap: 5,
+    gap: 4,
   },
   headerTitle: {
+    ...Typography.headerTitle,
     textAlign: 'center',
-    fontFamily: FontFamilies.bold,
-    fontSize: 19,
-    lineHeight: 24,
     color: ThemeColors.textOnPrimary,
   },
   contextPill: {
@@ -753,14 +753,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 2,
     borderRadius: Radius.pill,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     maxWidth: '90%',
   },
   contextPillText: {
+    ...Typography.caption,
     fontFamily: FontFamilies.medium,
-    fontSize: 11,
     color: 'rgba(255, 255, 255, 0.92)',
   },
   headerSpacer: {
@@ -768,20 +768,20 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: Spacing.screenHorizontal,
-    paddingTop: 28,
+    paddingTop: 26,
   },
   fieldGroup: {
-    marginBottom: 24,
+    marginBottom: 22,
   },
   fieldLabel: {
+    ...Typography.sectionTitle,
     fontFamily: FontFamilies.semiBold,
-    fontSize: 14,
     color: ThemeColors.textPrimary,
-    marginBottom: 10,
+    marginBottom: 9,
   },
   nameInputWrap: {
-    minHeight: 54,
-    borderRadius: 16,
+    minHeight: 50,
+    borderRadius: 15,
     backgroundColor: ThemeColors.surface,
     borderWidth: 1,
     borderColor: ThemeColors.divider,
@@ -795,79 +795,58 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 6,
   },
-  nameInputWrapError: {
+  inputErrorBorder: {
     borderColor: ThemeColors.danger,
   },
   nameInput: {
     flex: 1,
-    fontFamily: FontFamilies.medium,
-    fontSize: 14,
+    ...Typography.inputText,
     color: ThemeColors.textPrimary,
     paddingVertical: 12,
   },
   errorText: {
     marginTop: 6,
-    fontFamily: FontFamilies.medium,
-    fontSize: 12,
+    ...Typography.errorText,
     color: ThemeColors.danger,
   },
-  metaGroup: {
-    gap: 14,
+
+  // 2-Column Paid by & Bill Date (Updated Figma BL-10 (2))
+  twoColumnSection: {
     marginBottom: 28,
   },
-  inlineRow: {
+  twoColumnRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 38,
+    alignItems: 'flex-start',
     gap: 12,
   },
-  rowLabel: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 14,
-    color: ThemeColors.textPrimary,
+  halfColumn: {
+    flex: 1,
+    minWidth: 0,
   },
-  payerTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    maxWidth: '68%',
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    borderRadius: Radius.pill,
-  },
-  unassignedDot: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#7588A0',
-  },
-  unassignedText: {
-    fontFamily: FontFamilies.medium,
-    fontSize: 14,
-    color: ThemeColors.textPrimary,
-  },
-  payerSelectedName: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 14,
-    color: ThemeColors.textPrimary,
-    flexShrink: 1,
-  },
-  dateTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: Radius.pill,
+  selectBox: {
+    minHeight: 48,
+    borderRadius: 14,
     backgroundColor: ThemeColors.surface,
     borderWidth: 1,
     borderColor: ThemeColors.divider,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    elevation: 2,
+    shadowColor: ThemeColors.primaryDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
   },
-  dateValueText: {
-    fontFamily: FontFamilies.medium,
-    fontSize: 12,
+  selectBoxText: {
+    flex: 1,
+    ...Typography.inputText,
     color: ThemeColors.textPrimary,
+  },
+  selectBoxPlaceholder: {
+    color: ThemeColors.textSecondary,
   },
 
   // Ticket-Notched Scan Receipt Card (Figma BL-10 (2))
@@ -902,15 +881,13 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   ticketTitle: {
+    ...Typography.buttonPrimary,
     fontFamily: FontFamilies.bold,
-    fontSize: 15,
-    lineHeight: 20,
     color: ThemeColors.textOnPrimary,
   },
   ticketSubtitle: {
-    fontFamily: FontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 17,
+    ...Typography.caption,
+    lineHeight: 16,
     color: 'rgba(255, 255, 255, 0.86)',
   },
   ticketNotch: {
@@ -942,14 +919,14 @@ const styles = StyleSheet.create({
   },
   orText: {
     marginHorizontal: 14,
+    ...Typography.caption,
     fontFamily: FontFamilies.medium,
-    fontSize: 12,
     color: ThemeColors.textSecondary,
   },
 
   // Manual Entry CTA
   manualButton: {
-    minHeight: 52,
+    minHeight: 50,
     borderRadius: Radius.pill,
     backgroundColor: ThemeColors.primary,
     alignItems: 'center',
@@ -962,8 +939,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
   },
   manualButtonText: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 15,
+    ...Typography.buttonPrimary,
     color: ThemeColors.textOnPrimary,
   },
 
@@ -1002,16 +978,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sheetTitle: {
-    fontFamily: FontFamilies.bold,
-    fontSize: 17,
+    ...Typography.headerTitle,
     color: ThemeColors.textPrimary,
   },
   sheetSubtitle: {
     marginTop: 4,
     marginBottom: 14,
-    fontFamily: FontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 17,
+    ...Typography.caption,
     color: ThemeColors.textSecondary,
   },
   payerListScroll: {
@@ -1037,13 +1010,11 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   payerName: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 14,
+    ...Typography.listTitle,
     color: ThemeColors.textPrimary,
   },
   payerUsername: {
-    fontFamily: FontFamilies.regular,
-    fontSize: 12,
+    ...Typography.caption,
     color: ThemeColors.textSecondary,
   },
   radioOuter: {
@@ -1071,13 +1042,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   sheetStateText: {
+    ...Typography.inputText,
     fontFamily: FontFamilies.regular,
-    fontSize: 13,
     color: ThemeColors.textSecondary,
   },
   sheetErrorText: {
-    fontFamily: FontFamilies.regular,
-    fontSize: 13,
+    ...Typography.inputText,
     color: ThemeColors.danger,
     textAlign: 'center',
   },
@@ -1088,8 +1058,8 @@ const styles = StyleSheet.create({
     backgroundColor: ThemeColors.primarySoft,
   },
   retryChipText: {
+    ...Typography.caption,
     fontFamily: FontFamilies.semiBold,
-    fontSize: 12,
     color: ThemeColors.primary,
   },
   pressed: {

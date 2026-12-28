@@ -24,6 +24,7 @@ import {
   Radius,
   Spacing,
   ThemeColors,
+  Typography,
 } from '@/constants/theme';
 import { ApiError } from '@/services/api';
 import { getMyGroups, type MyGroupSummary } from '@/services/group.service';
@@ -322,7 +323,6 @@ export default function ScanReceiptScreen() {
           onBack={() => {
             if (!isUploading) setReceipt(null);
           }}
-          titleFontSize={18}
         />
 
         <View style={styles.previewPanel}>
@@ -755,8 +755,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   scannerTitle: {
-    fontFamily: FontFamilies.bold,
-    fontSize: 18,
+    ...Typography.headerTitle,
     color: ThemeColors.textOnPrimary,
     textShadowColor: 'rgba(0, 0, 0, 0.4)',
     textShadowOffset: { width: 0, height: 1 },

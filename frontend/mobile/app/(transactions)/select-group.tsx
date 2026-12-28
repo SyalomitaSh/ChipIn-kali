@@ -18,9 +18,11 @@ import AppButton from '@/components/ui/AppButton';
 import {
   BrandGradient,
   FontFamilies,
+  FontSizes,
   Radius,
   Spacing,
   ThemeColors,
+  Typography,
 } from '@/constants/theme';
 import { ApiError } from '@/services/api';
 import { getMyGroups, type MyGroupSummary } from '@/services/group.service';
@@ -331,12 +333,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
+    ...Typography.headerTitle,
     flex: 1,
     marginHorizontal: 12,
     textAlign: 'center',
-    fontFamily: FontFamilies.bold,
-    fontSize: 19,
-    lineHeight: 25,
     color: ThemeColors.textOnPrimary,
   },
   headerSpacer: {
@@ -350,8 +350,8 @@ const styles = StyleSheet.create({
     paddingTop: 26,
   },
   sectionLabel: {
+    ...Typography.sectionTitle,
     fontFamily: FontFamilies.semiBold,
-    fontSize: 15,
     color: ThemeColors.textPrimary,
     marginBottom: 12,
   },
@@ -397,7 +397,7 @@ const styles = StyleSheet.create({
   },
   groupAvatarInitial: {
     fontFamily: FontFamilies.bold,
-    fontSize: 16,
+    fontSize: FontSizes.subtotalLabel,
     color: ThemeColors.primary,
   },
   groupInfo: {
@@ -405,15 +405,11 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   groupName: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 14,
-    lineHeight: 19,
+    ...Typography.listTitle,
     color: ThemeColors.textPrimary,
   },
   groupMembers: {
-    fontFamily: FontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 16,
+    ...Typography.caption,
     color: ThemeColors.textSecondary,
   },
   radioOuter: {
@@ -449,8 +445,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
   },
   skipGroupText: {
+    ...Typography.sectionTitle,
     fontFamily: FontFamilies.semiBold,
-    fontSize: 13,
     color: ThemeColors.primary,
   },
   stateCard: {
@@ -482,15 +478,13 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   stateTitle: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 15,
+    ...Typography.subtotalLabel,
     color: ThemeColors.textPrimary,
     textAlign: 'center',
   },
   stateSubtitle: {
+    ...Typography.inputText,
     fontFamily: FontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 18,
     color: ThemeColors.textSecondary,
     textAlign: 'center',
   },

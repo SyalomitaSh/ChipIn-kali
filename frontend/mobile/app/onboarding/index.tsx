@@ -15,7 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FontFamilies, ThemeColors } from '@/constants/theme';
+import { FontFamilies, FontSizes, ThemeColors } from '@/constants/theme';
 
 type OnboardingSlide = {
     image: number;
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
 
     nextButtonText: {
         color: '#FFFFFF',
-        fontSize: 15,
+        fontSize: FontSizes.button,
         fontFamily: FontFamilies.bold
     },
 });

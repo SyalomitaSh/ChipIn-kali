@@ -317,7 +317,6 @@ export default function PersonalDetailsScreen() {
       <GradientHeader
         title="Personal details"
         onBack={() => router.back()}
-        titleFontSize={18}
       />
 
       <View style={styles.contentPanel}>

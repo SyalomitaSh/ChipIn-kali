@@ -195,7 +195,6 @@ export default function GroupDetailScreen() {
         <GradientHeader
           title={displayGroupName}
           onBack={() => router.back()}
-          titleFontSize={18}
         />
 
         <View style={styles.contentPanel}>

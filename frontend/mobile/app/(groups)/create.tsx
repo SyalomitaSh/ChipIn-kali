@@ -345,7 +345,6 @@ export default function CreateGroupScreen() {
       <GradientHeader
         title="Create Group"
         onBack={() => router.back()}
-        titleFontSize={18}
       />
 
       {/* MAIN CONTENT PANEL */}
