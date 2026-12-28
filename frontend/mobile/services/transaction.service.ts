@@ -5,6 +5,34 @@ import { ApiError, authenticatedRequest } from './api';
 export type CostSplitMethod = 'proportional' | 'equal';
 export type TransactionInputMethod = 'manual' | 'ocr';
 
+export type ItemAssignment = {
+  user_id: string;
+  share_portion: number;
+};
+
+export type TransactionItemRecord = {
+  id: string;
+  name: string;
+  qty: number;
+  unit_price: number;
+  /** Optional per-item discount in Rupiah (UI-ready while per-item discount design & BE contract finalize). */
+  item_discount: number;
+  /** qty * unit_price before per-item discount */
+  gross_total: number;
+  /** max(0, gross_total - item_discount) */
+  line_total: number;
+  assignments: ItemAssignment[];
+};
+
+export type CreateTransactionItemPayload = {
+  name: string;
+  qty: number;
+  unit_price: number;
+  assignments: ItemAssignment[];
+};
+
+export type UpdateTransactionItemPayload = Partial<CreateTransactionItemPayload>;
+
 export type CreateTransactionPayload = {
   title: string;
   date?: string | null;
@@ -30,6 +58,7 @@ export type TransactionRecord = {
   shipping: number;
   discount: number;
   cost_split_method: CostSplitMethod;
+  items: TransactionItemRecord[];
   is_local_draft?: boolean;
 };
 
@@ -66,9 +95,39 @@ type GroupTransactionsApiResponse = {
   }>;
 };
 
+type TransactionItemApiResponse = {
+  success?: boolean;
+  data: {
+    id: string | number;
+    name: string;
+    qty: number;
+    unit_price: number;
+    line_total: number;
+    assignments?: Array<{
+      user_id: string | number;
+      share_portion: number;
+    }>;
+  };
+};
+
+type DeleteItemApiResponse = {
+  success?: boolean;
+  data: {
+    message: string;
+  };
+};
+
 // In-memory local draft store used when backend transaction endpoints are still in Draft/not deployed,
 // or for personal transactions (group_id === null) before a standalone endpoint is finalized.
 const localDraftTransactions = new Map<string, TransactionRecord>();
+
+export function formatRupiahAmount(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  const sign = safe < 0 ? '-' : '';
+  const digits = Math.abs(safe).toString();
+  const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${sign}${formatted}`;
+}
 
 export function resolveTransactionDate(date?: string | null): string {
   const trimmed = date?.trim();
@@ -98,6 +157,58 @@ export function getLocalGroupTransactionDrafts(
   );
 }
 
+export function saveLocalTransactionItems(
+  transactionId: string,
+  items: TransactionItemRecord[],
+  fallbackMeta?: {
+    groupId?: string | null;
+    groupName?: string | null;
+    title?: string;
+    date?: string;
+    paidBy?: string;
+    paidByName?: string | null;
+    inputMethod?: TransactionInputMethod;
+  },
+): TransactionRecord {
+  const existing = localDraftTransactions.get(transactionId);
+
+  if (existing) {
+    const updated: TransactionRecord = {
+      ...existing,
+      items,
+    };
+    localDraftTransactions.set(transactionId, updated);
+    return updated;
+  }
+
+  const created: TransactionRecord = {
+    id: transactionId,
+    group_id: fallbackMeta?.groupId ?? null,
+    group_name: fallbackMeta?.groupName ?? null,
+    title: fallbackMeta?.title?.trim() || 'Transaction',
+    date: resolveTransactionDate(fallbackMeta?.date),
+    paid_by: fallbackMeta?.paidBy ?? '',
+    paid_by_name: fallbackMeta?.paidByName ?? null,
+    input_method: fallbackMeta?.inputMethod ?? 'manual',
+    tax: 0,
+    service_charge: 0,
+    shipping: 0,
+    discount: 0,
+    cost_split_method: 'proportional',
+    items,
+    is_local_draft: true,
+  };
+
+  localDraftTransactions.set(transactionId, created);
+  return created;
+}
+
+export function getLocalTransactionItems(
+  transactionId: string,
+): TransactionItemRecord[] {
+  return localDraftTransactions.get(transactionId)?.items ?? [];
+}
+
 function buildLocalDraft(params: {
   groupId: string | null;
   groupName?: string | null;
@@ -119,6 +230,7 @@ function buildLocalDraft(params: {
     shipping: params.payload.shipping ?? 0,
     discount: params.payload.discount ?? 0,
     cost_split_method: params.payload.cost_split_method ?? 'proportional',
+    items: [],
     is_local_draft: true,
   };
 
@@ -194,6 +306,7 @@ export async function createTransaction(params: {
       shipping: created.shipping ?? 0,
       discount: created.discount ?? 0,
       cost_split_method: created.cost_split_method ?? 'proportional',
+      items: [],
       is_local_draft: false,
     };
 
@@ -232,4 +345,86 @@ export async function getGroupTransactions(
     date: item.date,
     total: item.total,
   }));
+}
+
+/**
+ * BL-11 / BL-09 / BL-12 (Draft Contract): POST /api/transactions/:id/items
+ * Adds an item to a transaction once assignments are ready and backend endpoint is active.
+ */
+export async function addTransactionItem(
+  transactionId: string,
+  payload: CreateTransactionItemPayload,
+): Promise<TransactionItemRecord> {
+  const response = await authenticatedRequest<TransactionItemApiResponse>(
+    `/transactions/${encodeURIComponent(transactionId)}/items`,
+    {
+      method: 'POST',
+      body: {
+        name: payload.name.trim(),
+        qty: payload.qty,
+        unit_price: payload.unit_price,
+        assignments: payload.assignments,
+      },
+    },
+  );
+
+  const item = response.data;
+  const gross = item.qty * item.unit_price;
+  return {
+    id: String(item.id),
+    name: item.name,
+    qty: item.qty,
+    unit_price: item.unit_price,
+    item_discount: 0,
+    gross_total: gross,
+    line_total: item.line_total ?? gross,
+    assignments: (item.assignments ?? []).map((a) => ({
+      user_id: String(a.user_id),
+      share_portion: a.share_portion,
+    })),
+  };
+}
+
+/**
+ * BL-11 / BL-09 / BL-12 (Draft Contract): PUT /api/items/:item_id
+ */
+export async function updateTransactionItem(
+  itemId: string,
+  payload: UpdateTransactionItemPayload,
+): Promise<TransactionItemRecord> {
+  const response = await authenticatedRequest<TransactionItemApiResponse>(
+    `/items/${encodeURIComponent(itemId)}`,
+    {
+      method: 'PUT',
+      body: payload,
+    },
+  );
+
+  const item = response.data;
+  const gross = item.qty * item.unit_price;
+  return {
+    id: String(item.id),
+    name: item.name,
+    qty: item.qty,
+    unit_price: item.unit_price,
+    item_discount: 0,
+    gross_total: gross,
+    line_total: item.line_total ?? gross,
+    assignments: (item.assignments ?? []).map((a) => ({
+      user_id: String(a.user_id),
+      share_portion: a.share_portion,
+    })),
+  };
+}
+
+/**
+ * BL-11 (Draft Contract): DELETE /api/items/:item_id
+ */
+export async function deleteTransactionItem(
+  itemId: string,
+): Promise<DeleteItemApiResponse> {
+  return authenticatedRequest<DeleteItemApiResponse>(
+    `/items/${encodeURIComponent(itemId)}`,
+    { method: 'DELETE' },
+  );
 }

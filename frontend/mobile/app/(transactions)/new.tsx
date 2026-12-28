@@ -206,7 +206,7 @@ export default function NewTransactionScreen() {
     setSubmittingMode(mode);
 
     try {
-      const { transaction, syncedWithBackend } = await createTransaction({
+      const { transaction } = await createTransaction({
         groupId: linkedGroupId,
         groupName: linkedGroupName,
         paidByName: selectedPayer.name,
@@ -235,18 +235,20 @@ export default function NewTransactionScreen() {
         return;
       }
 
-      // AC #4: Manual item entry flow -> ready to plug directly into BL-11 next
-      const contextLabel = linkedGroupName
-        ? `Group: ${linkedGroupName}`
-        : 'Personal bill (no group)';
-      const syncNote = syncedWithBackend
-        ? 'Saved to server. Manual item input screen (BL-11) will connect here next.'
-        : 'Saved as draft locally (backend transactions API is still in progress). Manual item input screen (BL-11) will connect here next.';
-
-      Alert.alert(
-        'Transaction Ready',
-        `Title: ${transaction.title}\n${contextLabel}\nDate: ${formatDisplayDate(transaction.date)}\nPaid by: ${selectedPayer.name}\n\n${syncNote}`,
-      );
+      // AC #4: Manual item entry flow -> proceed directly to BL-11 Add Items screen
+      router.push({
+        pathname: '/(transactions)/items',
+        params: {
+          transactionId: transaction.id,
+          mode: 'manual',
+          ...(linkedGroupId ? { groupId: linkedGroupId } : {}),
+          ...(linkedGroupName ? { groupName: linkedGroupName } : {}),
+          title: transaction.title,
+          date: transaction.date,
+          paidByUserId: transaction.paid_by,
+          paidByName: selectedPayer.name,
+        },
+      });
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401 || error.code === 'UNAUTHORIZED') {
