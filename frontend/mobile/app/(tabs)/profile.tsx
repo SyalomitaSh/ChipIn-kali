@@ -94,7 +94,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.container}>
-      <GradientHeader title="Settings" titleFontSize={18} />
+      <GradientHeader title="Settings" />
 
       <View style={styles.contentPanel}>
         <ScrollView

@@ -200,7 +200,6 @@ export default function GroupSettingsScreen() {
       <GradientHeader
         title="Group Settings"
         onBack={() => router.back()}
-        titleFontSize={18}
       />
 
       <View style={styles.contentPanel}>

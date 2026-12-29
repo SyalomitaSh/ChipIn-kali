@@ -4,6 +4,7 @@ import { ApiError, authenticatedRequest } from './api';
 
 export type CostSplitMethod = 'proportional' | 'equal';
 export type TransactionInputMethod = 'manual' | 'ocr';
+export type ItemDiscountType = 'rp' | 'percent';
 
 export type ItemAssignment = {
   user_id: string;
@@ -15,8 +16,12 @@ export type TransactionItemRecord = {
   name: string;
   qty: number;
   unit_price: number;
-  /** Optional per-item discount in Rupiah (UI-ready while per-item discount design & BE contract finalize). */
+  /** Computed per-item discount in Rupiah (0 when no discount applied). */
   item_discount: number;
+  /** Original discount mode selected by user ('rp' | 'percent') for re-editing. */
+  item_discount_type?: ItemDiscountType;
+  /** Raw value entered in the chosen mode (Rupiah amount or 1-100 percentage). */
+  item_discount_value?: number;
   /** qty * unit_price before per-item discount */
   gross_total: number;
   /** max(0, gross_total - item_discount) */

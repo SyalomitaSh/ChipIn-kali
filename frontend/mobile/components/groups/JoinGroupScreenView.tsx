@@ -25,6 +25,7 @@ import {
   Radius,
   Spacing,
   ThemeColors,
+  Typography,
 } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError } from '@/services/api';
@@ -680,8 +681,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    fontFamily: FontFamilies.display,
-    fontSize: 22,
+    ...Typography.headerTitle,
     color: '#FFFFFF',
   },
   headerSpacer: {

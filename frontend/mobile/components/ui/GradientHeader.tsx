@@ -5,7 +5,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BrandGradient, FontFamilies, ThemeColors } from '@/constants/theme';
+import {
+  BrandGradient,
+  FontFamilies,
+  FontSizes,
+  ThemeColors,
+} from '@/constants/theme';
 
 type GradientHeaderProps = {
   title: string;
@@ -18,7 +23,7 @@ export default function GradientHeader({
   title,
   onBack,
   rightSlot,
-  titleFontSize = 18,
+  titleFontSize = FontSizes.headerTitle,
 }: GradientHeaderProps) {
   const insets = useSafeAreaInsets();
 

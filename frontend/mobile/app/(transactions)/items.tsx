@@ -21,14 +21,17 @@ import TransactionStepProgress from '@/components/transactions/TransactionStepPr
 import {
   BrandGradient,
   FontFamilies,
+  FontSizes,
   Radius,
   Spacing,
   ThemeColors,
+  Typography,
 } from '@/constants/theme';
 import {
   formatRupiahAmount,
   getLocalTransactionDraft,
   saveLocalTransactionItems,
+  type ItemDiscountType,
   type TransactionItemRecord,
 } from '@/services/transaction.service';
 
@@ -36,32 +39,53 @@ const SCREEN_BG = '#EDF3F9';
 const FIELD_BG = '#EEF2F6';
 const ERROR_COLOR = '#C62828';
 const DISABLED_CTA_BG = '#AAB5C1';
+const DISCOUNT_GREEN = '#1A8A4E';
+const DISCOUNT_GREEN_SOFT = '#DCF5E7';
 const MAX_ITEM_NAME_LENGTH = 100;
+
+type AppliedDiscount = {
+  type: ItemDiscountType;
+  value: number; // Rupiah amount (for 'rp') or integer 1-100 (for 'percent')
+};
 
 type EditableItemRow = {
   localId: string;
   name: string;
   qtyText: string;
   priceText: string;
-  showDiscount: boolean;
-  discountText: string;
+  // 3-state per-item discount matching Figma BL-11 Images #3-#7:
+  // State 1: !isEditingDiscount && !appliedDiscount -> "+ Add Discount" chip
+  // State 2: isEditingDiscount -> [Rp | %] [input] [✓] [×]
+  // State 3: !isEditingDiscount && appliedDiscount -> green "- Rp 5.000" badge
+  isEditingDiscount: boolean;
+  draftDiscountType: ItemDiscountType;
+  draftDiscountText: string;
+  draftDiscountTouched: boolean;
+  appliedDiscount: AppliedDiscount | null;
   touched: {
     name: boolean;
     qty: boolean;
     price: boolean;
-    discount: boolean;
   };
+};
+
+type DiscountDraftValidation = {
+  error: string | null;
+  parsedValue: number | null;
+  computedRupiah: number;
+  canConfirm: boolean;
 };
 
 type RowValidationResult = {
   nameError: string | null;
   qtyError: string | null;
   priceError: string | null;
-  discountError: string | null;
+  appliedDiscountError: string | null;
+  draftDiscount: DiscountDraftValidation;
   parsedQty: number | null;
   parsedPrice: number | null;
-  parsedDiscount: number;
   grossTotal: number;
+  appliedDiscountRupiah: number;
   netTotal: number;
   isValid: boolean;
 };
@@ -77,13 +101,15 @@ function createEmptyRow(seed: number): EditableItemRow {
     name: '',
     qtyText: '1',
     priceText: '',
-    showDiscount: false,
-    discountText: '',
+    isEditingDiscount: false,
+    draftDiscountType: 'rp',
+    draftDiscountText: '',
+    draftDiscountTouched: false,
+    appliedDiscount: null,
     touched: {
       name: false,
       qty: false,
       price: false,
-      discount: false,
     },
   };
 }
@@ -120,20 +146,170 @@ function parseFormattedRupiah(raw: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
+function computeDiscountRupiah(
+  grossTotal: number,
+  discount: AppliedDiscount | null,
+): number {
+  if (!discount || grossTotal <= 0) return 0;
+  if (discount.type === 'percent') {
+    return Math.round((grossTotal * discount.value) / 100);
+  }
+  return discount.value;
+}
+
+function validateDiscountDraft(
+  type: ItemDiscountType,
+  rawText: string,
+  grossTotal: number,
+): DiscountDraftValidation {
+  const trimmed = rawText.trim();
+
+  if (!trimmed) {
+    return {
+      error: 'Discount value is required',
+      parsedValue: null,
+      computedRupiah: 0,
+      canConfirm: false,
+    };
+  }
+
+  if (trimmed.startsWith('-')) {
+    return {
+      error: 'Discount cannot be negative',
+      parsedValue: null,
+      computedRupiah: 0,
+      canConfirm: false,
+    };
+  }
+
+  if (type === 'percent') {
+    if (!/^\d+$/.test(trimmed)) {
+      return {
+        error: 'Discount percentage must be a whole number',
+        parsedValue: null,
+        computedRupiah: 0,
+        canConfirm: false,
+      };
+    }
+
+    const pct = Number(trimmed);
+    // Strict > 0 validation: 0 cannot be applied as a discount
+    if (!Number.isSafeInteger(pct) || pct <= 0) {
+      return {
+        error: 'Discount must be greater than 0',
+        parsedValue: null,
+        computedRupiah: 0,
+        canConfirm: false,
+      };
+    }
+
+    if (pct > 100) {
+      return {
+        error: 'Discount percentage cannot exceed 100%',
+        parsedValue: null,
+        computedRupiah: 0,
+        canConfirm: false,
+      };
+    }
+
+    if (grossTotal <= 0) {
+      return {
+        error: 'Enter item price first before applying discount',
+        parsedValue: pct,
+        computedRupiah: 0,
+        canConfirm: false,
+      };
+    }
+
+    const computedRupiah = Math.round((grossTotal * pct) / 100);
+    if (computedRupiah <= 0) {
+      return {
+        error: 'Discount amount must be at least Rp 1',
+        parsedValue: pct,
+        computedRupiah: 0,
+        canConfirm: false,
+      };
+    }
+
+    return {
+      error: null,
+      parsedValue: pct,
+      computedRupiah,
+      canConfirm: true,
+    };
+  }
+
+  // Mode: 'rp'
+  const parsedRp = parseFormattedRupiah(trimmed);
+  if (parsedRp === null) {
+    return {
+      error: 'Discount must contain whole numbers only',
+      parsedValue: null,
+      computedRupiah: 0,
+      canConfirm: false,
+    };
+  }
+
+  // Strict > 0 validation: 0 cannot be applied as a discount
+  if (parsedRp <= 0) {
+    return {
+      error: 'Discount must be greater than 0',
+      parsedValue: null,
+      computedRupiah: 0,
+      canConfirm: false,
+    };
+  }
+
+  if (grossTotal <= 0) {
+    return {
+      error: 'Enter item price first before applying discount',
+      parsedValue: parsedRp,
+      computedRupiah: 0,
+      canConfirm: false,
+    };
+  }
+
+  if (parsedRp > grossTotal) {
+    return {
+      error: 'Discount cannot exceed item total',
+      parsedValue: parsedRp,
+      computedRupiah: 0,
+      canConfirm: false,
+    };
+  }
+
+  return {
+    error: null,
+    parsedValue: parsedRp,
+    computedRupiah: parsedRp,
+    canConfirm: true,
+  };
+}
+
 function recordToEditableRow(record: TransactionItemRecord): EditableItemRow {
+  const hasDiscount = record.item_discount > 0;
+  const discountType: ItemDiscountType = record.item_discount_type ?? 'rp';
+  const discountValue =
+    record.item_discount_value && record.item_discount_value > 0
+      ? record.item_discount_value
+      : record.item_discount;
+
   return {
     localId: record.id,
     name: record.name,
     qtyText: String(record.qty),
     priceText: formatRupiahAmount(record.unit_price),
-    showDiscount: record.item_discount > 0,
-    discountText:
-      record.item_discount > 0 ? formatRupiahAmount(record.item_discount) : '',
+    isEditingDiscount: false,
+    draftDiscountType: discountType,
+    draftDiscountText: '',
+    draftDiscountTouched: false,
+    appliedDiscount: hasDiscount
+      ? { type: discountType, value: discountValue }
+      : null,
     touched: {
       name: false,
       qty: false,
       price: false,
-      discount: false,
     },
   };
 }
@@ -142,7 +318,6 @@ function validateItemRow(row: EditableItemRow): RowValidationResult {
   const trimmedName = row.name.trim();
   const trimmedQty = row.qtyText.trim();
   const trimmedPrice = row.priceText.trim();
-  const trimmedDiscount = row.discountText.trim();
 
   // 1. Name (wajib, 1-100 chars)
   let nameError: string | null = null;
@@ -191,32 +366,44 @@ function validateItemRow(row: EditableItemRow): RowValidationResult {
   const grossTotal =
     parsedQty !== null && parsedPrice !== null ? parsedQty * parsedPrice : 0;
 
-  // 4. Optional per-item discount (angka >= 0, <= grossTotal)
-  let discountError: string | null = null;
-  let parsedDiscount = 0;
-  if (row.showDiscount && trimmedDiscount !== '') {
-    if (trimmedDiscount.startsWith('-')) {
-      discountError = 'Item discount cannot be negative';
-    } else {
-      const discNum = parseFormattedRupiah(trimmedDiscount);
-      if (discNum === null) {
-        discountError = 'Item discount must contain whole numbers only';
-      } else if (discNum < 0) {
-        discountError = 'Invalid item discount';
-      } else if (grossTotal > 0 && discNum > grossTotal) {
-        discountError = 'Item discount cannot exceed item total';
-      } else {
-        parsedDiscount = discNum;
-      }
+  // 4. Draft discount validation (while editor is open)
+  const draftDiscount = row.isEditingDiscount
+    ? validateDiscountDraft(
+        row.draftDiscountType,
+        row.draftDiscountText,
+        grossTotal,
+      )
+    : {
+        error: null,
+        parsedValue: null,
+        computedRupiah: 0,
+        canConfirm: false,
+      };
+
+  // 5. Applied discount consistency check (e.g., if price was lowered after applying Rp discount)
+  let appliedDiscountError: string | null = null;
+  const appliedDiscountRupiah = row.isEditingDiscount
+    ? 0
+    : computeDiscountRupiah(grossTotal, row.appliedDiscount);
+
+  if (!row.isEditingDiscount && row.appliedDiscount) {
+    if (
+      row.appliedDiscount.type === 'rp' &&
+      grossTotal > 0 &&
+      row.appliedDiscount.value > grossTotal
+    ) {
+      appliedDiscountError =
+        'Applied discount exceeds item total. Tap the badge to adjust.';
     }
   }
 
-  const netTotal = Math.max(0, grossTotal - parsedDiscount);
+  const netTotal = Math.max(0, grossTotal - appliedDiscountRupiah);
   const isValid =
     nameError === null &&
     qtyError === null &&
     priceError === null &&
-    discountError === null &&
+    appliedDiscountError === null &&
+    (!row.isEditingDiscount || draftDiscount.error === null) &&
     parsedQty !== null &&
     parsedPrice !== null;
 
@@ -224,11 +411,12 @@ function validateItemRow(row: EditableItemRow): RowValidationResult {
     nameError,
     qtyError,
     priceError,
-    discountError,
+    appliedDiscountError,
+    draftDiscount,
     parsedQty,
     parsedPrice,
-    parsedDiscount,
     grossTotal,
+    appliedDiscountRupiah,
     netTotal,
     isValid,
   };
@@ -261,7 +449,8 @@ export default function TransactionItemsScreen() {
     [transactionId],
   );
 
-  const groupId = getFirstParam(params.groupId).trim() || existingDraft?.group_id || null;
+  const groupId =
+    getFirstParam(params.groupId).trim() || existingDraft?.group_id || null;
   const groupName =
     getFirstParam(params.groupName).trim() || existingDraft?.group_name || null;
   const transactionTitle =
@@ -286,14 +475,12 @@ export default function TransactionItemsScreen() {
     [rows],
   );
 
-  const { subtotal, totalItemDiscount, allRowsValid } = useMemo(() => {
+  const { subtotal, allRowsValid } = useMemo(() => {
     let runningSubtotal = 0;
-    let runningDiscount = 0;
     let validAll = rows.length > 0;
 
     for (const v of validations) {
       runningSubtotal += v.netTotal;
-      runningDiscount += v.parsedDiscount;
       if (!v.isValid) {
         validAll = false;
       }
@@ -301,7 +488,6 @@ export default function TransactionItemsScreen() {
 
     return {
       subtotal: runningSubtotal,
-      totalItemDiscount: runningDiscount,
       allRowsValid: validAll,
     };
   }, [rows.length, validations]);
@@ -327,6 +513,74 @@ export default function TransactionItemsScreen() {
     setRows((prev) => prev.filter((row) => row.localId !== localId));
   };
 
+  const handleOpenDiscountEditor = (row: EditableItemRow) => {
+    const type: ItemDiscountType = row.appliedDiscount?.type ?? 'rp';
+    const initialText = row.appliedDiscount
+      ? type === 'rp'
+        ? formatRupiahAmount(row.appliedDiscount.value)
+        : String(row.appliedDiscount.value)
+      : '';
+
+    updateRow(row.localId, (prev) => ({
+      ...prev,
+      isEditingDiscount: true,
+      draftDiscountType: type,
+      draftDiscountText: initialText,
+      draftDiscountTouched: false,
+    }));
+  };
+
+  const handleSwitchDiscountType = (
+    localId: string,
+    nextType: ItemDiscountType,
+  ) => {
+    updateRow(localId, (prev) => {
+      if (prev.draftDiscountType === nextType) return prev;
+      return {
+        ...prev,
+        draftDiscountType: nextType,
+        draftDiscountText: '',
+        draftDiscountTouched: false,
+      };
+    });
+  };
+
+  const handleConfirmDiscount = (
+    row: EditableItemRow,
+    validation: RowValidationResult,
+  ) => {
+    Keyboard.dismiss();
+
+    if (!validation.draftDiscount.canConfirm || !validation.draftDiscount.parsedValue) {
+      updateRow(row.localId, (prev) => ({
+        ...prev,
+        draftDiscountTouched: true,
+      }));
+      return;
+    }
+
+    updateRow(row.localId, (prev) => ({
+      ...prev,
+      isEditingDiscount: false,
+      draftDiscountText: '',
+      draftDiscountTouched: false,
+      appliedDiscount: {
+        type: prev.draftDiscountType,
+        value: validation.draftDiscount.parsedValue!,
+      },
+    }));
+  };
+
+  const handleCancelOrRemoveDiscount = (localId: string) => {
+    updateRow(localId, (prev) => ({
+      ...prev,
+      isEditingDiscount: false,
+      draftDiscountText: '',
+      draftDiscountTouched: false,
+      appliedDiscount: null,
+    }));
+  };
+
   const handleApproveAndContinue = () => {
     Keyboard.dismiss();
     setHasAttemptedSubmit(true);
@@ -335,6 +589,15 @@ export default function TransactionItemsScreen() {
       Alert.alert(
         'No Items Added',
         'Please add at least one item before continuing.',
+      );
+      return;
+    }
+
+    const hasOpenUnconfirmedEditor = rows.some((r) => r.isEditingDiscount);
+    if (hasOpenUnconfirmedEditor) {
+      Alert.alert(
+        'Finish Discount Edit',
+        'Tap the checkmark (✓) to apply the item discount or (×) to cancel before continuing.',
       );
       return;
     }
@@ -357,7 +620,9 @@ export default function TransactionItemsScreen() {
         name: row.name.trim(),
         qty: result.parsedQty!,
         unit_price: result.parsedPrice!,
-        item_discount: result.parsedDiscount,
+        item_discount: result.appliedDiscountRupiah,
+        item_discount_type: row.appliedDiscount?.type,
+        item_discount_value: row.appliedDiscount?.value,
         gross_total: result.grossTotal,
         line_total: result.netTotal,
         assignments: existing?.assignments ?? [],
@@ -482,23 +747,33 @@ export default function TransactionItemsScreen() {
                 const showPriceError =
                   (row.touched.price || hasAttemptedSubmit) &&
                   Boolean(validation.priceError);
-                const showDiscountError =
-                  row.showDiscount &&
-                  (row.touched.discount || hasAttemptedSubmit) &&
-                  Boolean(validation.discountError);
+                const showDraftDiscountError =
+                  row.isEditingDiscount &&
+                  (row.draftDiscountTouched || hasAttemptedSubmit) &&
+                  Boolean(validation.draftDiscount.error);
+                const showAppliedDiscountError = Boolean(
+                  validation.appliedDiscountError,
+                );
 
                 const rowErrorMessages = [
                   showNameError ? validation.nameError : null,
                   showQtyError ? validation.qtyError : null,
                   showPriceError ? validation.priceError : null,
-                  showDiscountError ? validation.discountError : null,
+                  showDraftDiscountError ? validation.draftDiscount.error : null,
+                  showAppliedDiscountError
+                    ? validation.appliedDiscountError
+                    : null,
                 ].filter((msg): msg is string => Boolean(msg));
 
-                const hasDiscountApplied =
-                  row.showDiscount &&
-                  validation.parsedDiscount > 0 &&
-                  !validation.discountError &&
-                  validation.grossTotal > 0;
+                const hasConfirmedDiscount =
+                  !row.isEditingDiscount &&
+                  row.appliedDiscount !== null &&
+                  validation.appliedDiscountRupiah > 0;
+
+                const appliedBadgeLabel =
+                  row.appliedDiscount?.type === 'percent'
+                    ? `- ${row.appliedDiscount.value}%`
+                    : `- Rp ${formatRupiahAmount(validation.appliedDiscountRupiah)}`;
 
                 return (
                   <View
@@ -554,7 +829,7 @@ export default function TransactionItemsScreen() {
                       </Pressable>
                     </View>
 
-                    {/* Line 2: Qty × Price = Rp Line Total */}
+                    {/* Line 2: Qty × Price = Rp Gross (+ green -Rp Discount underneath when applied, matching Figma Image #7) */}
                     <View style={styles.itemBottomRow}>
                       <TextInput
                         value={row.qtyText}
@@ -611,102 +886,192 @@ export default function TransactionItemsScreen() {
                       />
 
                       <View style={styles.lineTotalBlock}>
-                        {hasDiscountApplied ? (
-                          <Text
-                            style={styles.strikethroughGross}
-                            numberOfLines={1}
-                          >
-                            Rp {formatRupiahAmount(validation.grossTotal)}
-                          </Text>
-                        ) : null}
                         <Text
                           style={styles.lineTotalText}
                           numberOfLines={1}
                           adjustsFontSizeToFit
                         >
                           <Text style={styles.lineTotalCurrency}>Rp </Text>
-                          {formatRupiahAmount(validation.netTotal)}
+                          {formatRupiahAmount(validation.grossTotal)}
                         </Text>
+
+                        {hasConfirmedDiscount ? (
+                          <Text
+                            style={styles.lineDiscountRightText}
+                            numberOfLines={1}
+                          >
+                            - Rp{' '}
+                            {formatRupiahAmount(
+                              validation.appliedDiscountRupiah,
+                            )}
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
 
-                    {/* Optional Per-Item Discount Row (unobtrusive toggle until final UI design) */}
-                    {row.showDiscount ? (
-                      <View style={styles.discountRow}>
-                        <View style={styles.discountLabelWrap}>
-                          <Ionicons
-                            name="pricetag-outline"
-                            size={13}
-                            color={ThemeColors.primaryMid}
-                          />
-                          <Text style={styles.discountLabel}>Item disc.</Text>
+                    {/* Line 3: 3-State Per-Item Discount matching Figma BL-11 Images #3-#7 */}
+                    {row.isEditingDiscount ? (
+                      <View style={styles.discountEditorRow}>
+                        {/* Segmented Rp | % Toggle */}
+                        <View style={styles.discountModeTrack}>
+                          <Pressable
+                            onPress={() =>
+                              handleSwitchDiscountType(row.localId, 'rp')
+                            }
+                            style={[
+                              styles.discountModeTab,
+                              row.draftDiscountType === 'rp' &&
+                                styles.discountModeTabActive,
+                            ]}
+                            accessibilityRole="tab"
+                            accessibilityState={{
+                              selected: row.draftDiscountType === 'rp',
+                            }}
+                          >
+                            <Text
+                              style={[
+                                styles.discountModeText,
+                                row.draftDiscountType === 'rp' &&
+                                  styles.discountModeTextActive,
+                              ]}
+                            >
+                              Rp
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() =>
+                              handleSwitchDiscountType(row.localId, 'percent')
+                            }
+                            style={[
+                              styles.discountModeTab,
+                              row.draftDiscountType === 'percent' &&
+                                styles.discountModeTabActive,
+                            ]}
+                            accessibilityRole="tab"
+                            accessibilityState={{
+                              selected: row.draftDiscountType === 'percent',
+                            }}
+                          >
+                            <Text
+                              style={[
+                                styles.discountModeText,
+                                row.draftDiscountType === 'percent' &&
+                                  styles.discountModeTextActive,
+                              ]}
+                            >
+                              %
+                            </Text>
+                          </Pressable>
                         </View>
 
-                        <View
-                          style={[
-                            styles.discountInputWrap,
-                            showDiscountError && styles.inputErrorBorder,
-                          ]}
-                        >
-                          <Text style={styles.discountPrefix}>-Rp</Text>
-                          <TextInput
-                            value={row.discountText}
-                            onChangeText={(text) =>
-                              updateRow(row.localId, (prev) => ({
-                                ...prev,
-                                discountText: formatRupiahInput(
-                                  text,
-                                  prev.discountText,
-                                ),
-                                touched: { ...prev.touched, discount: true },
-                              }))
-                            }
-                            onBlur={() =>
-                              updateRow(row.localId, (prev) => ({
-                                ...prev,
-                                touched: { ...prev.touched, discount: true },
-                              }))
-                            }
-                            placeholder="0"
-                            placeholderTextColor={ThemeColors.textPlaceholder}
-                            keyboardType="numeric"
-                            maxLength={14}
-                            style={styles.discountInput}
-                            accessibilityLabel={`Item ${index + 1} discount`}
-                          />
-                        </View>
-
-                        <Pressable
-                          onPress={() =>
+                        {/* Discount Value Input */}
+                        <TextInput
+                          value={row.draftDiscountText}
+                          onChangeText={(text) =>
                             updateRow(row.localId, (prev) => ({
                               ...prev,
-                              showDiscount: false,
-                              discountText: '',
-                              touched: { ...prev.touched, discount: false },
+                              draftDiscountText:
+                                prev.draftDiscountType === 'rp'
+                                  ? formatRupiahInput(
+                                      text,
+                                      prev.draftDiscountText,
+                                    )
+                                  : text,
+                              draftDiscountTouched: true,
                             }))
                           }
-                          hitSlop={8}
-                          style={({ pressed }) => [pressed && styles.pressed]}
+                          onBlur={() =>
+                            updateRow(row.localId, (prev) => ({
+                              ...prev,
+                              draftDiscountTouched: true,
+                            }))
+                          }
+                          placeholder={
+                            row.draftDiscountType === 'percent' ? '10' : '5.000'
+                          }
+                          placeholderTextColor={ThemeColors.textPlaceholder}
+                          keyboardType="numeric"
+                          maxLength={
+                            row.draftDiscountType === 'percent' ? 4 : 14
+                          }
+                          style={[
+                            styles.discountValueInput,
+                            showDraftDiscountError && styles.inputErrorBorder,
+                          ]}
+                          accessibilityLabel={`Item ${index + 1} discount value`}
+                        />
+
+                        {/* Confirm Checkmark Circle (grey when 0/invalid, brand blue when valid > 0) */}
+                        <Pressable
+                          onPress={() => handleConfirmDiscount(row, validation)}
+                          style={({ pressed }) => [
+                            styles.discountConfirmBtn,
+                            !validation.draftDiscount.canConfirm &&
+                              styles.discountConfirmBtnDisabled,
+                            pressed && styles.pressed,
+                          ]}
+                          hitSlop={4}
                           accessibilityRole="button"
-                          accessibilityLabel={`Remove item ${index + 1} discount`}
+                          accessibilityState={{
+                            disabled: !validation.draftDiscount.canConfirm,
+                          }}
+                          accessibilityLabel={`Apply discount for item ${index + 1}`}
                         >
                           <Ionicons
-                            name="close-circle-outline"
+                            name="checkmark"
+                            size={17}
+                            color="#FFFFFF"
+                          />
+                        </Pressable>
+
+                        {/* Cancel / Remove × */}
+                        <Pressable
+                          onPress={() =>
+                            handleCancelOrRemoveDiscount(row.localId)
+                          }
+                          style={({ pressed }) => [
+                            styles.discountCancelBtn,
+                            pressed && styles.pressed,
+                          ]}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove discount for item ${index + 1}`}
+                        >
+                          <Ionicons
+                            name="close"
                             size={18}
-                            color={ThemeColors.textMuted}
+                            color={ThemeColors.textSecondary}
                           />
                         </Pressable>
                       </View>
-                    ) : (
+                    ) : hasConfirmedDiscount ? (
+                      /* State 3: Applied green pill badge (tap to edit) */
                       <Pressable
-                        onPress={() =>
-                          updateRow(row.localId, (prev) => ({
-                            ...prev,
-                            showDiscount: true,
-                          }))
-                        }
+                        onPress={() => handleOpenDiscountEditor(row)}
                         style={({ pressed }) => [
-                          styles.addDiscountToggle,
+                          styles.appliedDiscountPill,
+                          pressed && styles.pressed,
+                        ]}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit applied discount ${appliedBadgeLabel}`}
+                      >
+                        <Ionicons
+                          name="pricetag-outline"
+                          size={12}
+                          color={DISCOUNT_GREEN}
+                        />
+                        <Text style={styles.appliedDiscountPillText}>
+                          {appliedBadgeLabel}
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      /* State 1: Outlined "+ Add Discount" pill chip matching Figma Images #3 & #5 */
+                      <Pressable
+                        onPress={() => handleOpenDiscountEditor(row)}
+                        style={({ pressed }) => [
+                          styles.addDiscountChip,
                           pressed && styles.pressed,
                         ]}
                         hitSlop={6}
@@ -716,10 +1081,10 @@ export default function TransactionItemsScreen() {
                         <Ionicons
                           name="pricetag-outline"
                           size={12}
-                          color={ThemeColors.primaryMid}
+                          color={ThemeColors.textSecondary}
                         />
-                        <Text style={styles.addDiscountText}>
-                          + Item discount
+                        <Text style={styles.addDiscountChipText}>
+                          + Add Discount
                         </Text>
                       </Pressable>
                     )}
@@ -761,16 +1126,6 @@ export default function TransactionItemsScreen() {
             </View>
           </View>
 
-          {/* Optional Item Discounts Summary (shown only when any item has discount) */}
-          {totalItemDiscount > 0 ? (
-            <View style={styles.discountSummaryRow}>
-              <Text style={styles.discountSummaryLabel}>Item discounts</Text>
-              <Text style={styles.discountSummaryValue}>
-                -Rp {formatRupiahAmount(totalItemDiscount)}
-              </Text>
-            </View>
-          ) : null}
-
           {/* Subtotal Row (matches Figma BL-11 (1) & (2)) */}
           <View style={styles.subtotalRow}>
             <Text style={styles.subtotalLabel}>Subtotal</Text>
@@ -780,16 +1135,19 @@ export default function TransactionItemsScreen() {
             </Text>
           </View>
 
-          {/* Approve & Continue Button (grey when invalid like BL-11 (1), brand blue when valid like BL-11 (2)) */}
+          {/* Approve & Continue Button */}
           <Pressable
             onPress={handleApproveAndContinue}
             style={({ pressed }) => [
               styles.approveButton,
-              !allRowsValid && styles.approveButtonInactive,
+              (!allRowsValid || rows.some((r) => r.isEditingDiscount)) &&
+                styles.approveButtonInactive,
               pressed && styles.pressed,
             ]}
             accessibilityRole="button"
-            accessibilityState={{ disabled: !allRowsValid }}
+            accessibilityState={{
+              disabled: !allRowsValid || rows.some((r) => r.isEditingDiscount),
+            }}
             accessibilityLabel="Approve and continue"
           >
             <Text style={styles.approveButtonText}>Approve & Continue</Text>
@@ -840,10 +1198,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   headerTitle: {
+    ...Typography.headerTitle,
     textAlign: 'center',
-    fontFamily: FontFamilies.bold,
-    fontSize: 19,
-    lineHeight: 24,
     color: ThemeColors.textOnPrimary,
   },
   contextPill: {
@@ -854,8 +1210,8 @@ const styles = StyleSheet.create({
     maxWidth: '92%',
   },
   contextPillText: {
+    ...Typography.caption,
     fontFamily: FontFamilies.medium,
-    fontSize: 11,
     color: 'rgba(255, 255, 255, 0.92)',
   },
   headerSpacer: {
@@ -888,14 +1244,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   emptyItemsTitle: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 14,
+    ...Typography.listTitle,
     color: ThemeColors.textPrimary,
   },
   emptyItemsSubtitle: {
-    fontFamily: FontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 17,
+    ...Typography.caption,
     color: ThemeColors.textSecondary,
     textAlign: 'center',
   },
@@ -920,8 +1273,7 @@ const styles = StyleSheet.create({
     backgroundColor: FIELD_BG,
     paddingHorizontal: 13,
     paddingVertical: 9,
-    fontFamily: FontFamilies.medium,
-    fontSize: 13,
+    ...Typography.inputText,
     color: ThemeColors.textPrimary,
     borderWidth: 1.3,
     borderColor: 'transparent',
@@ -939,34 +1291,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   qtyInput: {
-    width: 54,
+    width: 52,
     minHeight: 40,
     borderRadius: 12,
     backgroundColor: FIELD_BG,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     textAlign: 'center',
+    ...Typography.inputText,
     fontFamily: FontFamilies.semiBold,
-    fontSize: 13,
     color: ThemeColors.textPrimary,
     borderWidth: 1.3,
     borderColor: 'transparent',
   },
   multiplySign: {
-    fontFamily: FontFamilies.medium,
-    fontSize: 14,
+    ...Typography.sectionTitle,
     color: ThemeColors.textSecondary,
   },
   priceInput: {
     flex: 1,
-    minWidth: 96,
+    minWidth: 92,
     minHeight: 40,
     borderRadius: 12,
     backgroundColor: FIELD_BG,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontFamily: FontFamilies.medium,
-    fontSize: 13,
+    ...Typography.inputText,
     color: ThemeColors.textPrimary,
     borderWidth: 1.3,
     borderColor: 'transparent',
@@ -976,81 +1326,128 @@ const styles = StyleSheet.create({
     maxWidth: 112,
     alignItems: 'flex-end',
     justifyContent: 'center',
-  },
-  strikethroughGross: {
-    fontFamily: FontFamilies.regular,
-    fontSize: 10,
-    color: ThemeColors.textMuted,
-    textDecorationLine: 'line-through',
+    gap: 1,
   },
   lineTotalText: {
     fontFamily: FontFamilies.bold,
-    fontSize: 13,
+    fontSize: FontSizes.sectionTitle,
     color: ThemeColors.textPrimary,
   },
   lineTotalCurrency: {
     fontFamily: FontFamilies.regular,
-    fontSize: 11,
+    fontSize: FontSizes.caption,
     color: ThemeColors.textSecondary,
+  },
+  lineDiscountRightText: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: FontSizes.caption,
+    color: DISCOUNT_GREEN,
   },
   inputErrorBorder: {
     borderColor: ERROR_COLOR,
     backgroundColor: '#FFF8F8',
   },
 
-  // Optional Per-Item Discount
-  addDiscountToggle: {
+  // 3-State Per-Item Discount (Figma BL-11 Images #3-#7)
+  addDiscountChip: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingVertical: 2,
-    paddingHorizontal: 2,
+    borderWidth: 1,
+    borderColor: ThemeColors.border,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: ThemeColors.surface,
   },
-  addDiscountText: {
+  addDiscountChipText: {
+    ...Typography.caption,
     fontFamily: FontFamilies.medium,
-    fontSize: 11,
-    color: ThemeColors.primaryMid,
+    color: ThemeColors.textSecondary,
   },
-  discountRow: {
+  discountEditorRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  discountLabelWrap: {
+  discountModeTrack: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    minWidth: 74,
+    backgroundColor: FIELD_BG,
+    borderRadius: Radius.pill,
+    padding: 3,
   },
-  discountLabel: {
+  discountModeTab: {
+    minWidth: 34,
+    height: 30,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  discountModeTabActive: {
+    backgroundColor: ThemeColors.surface,
+    elevation: 1,
+    shadowColor: ThemeColors.primaryDark,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  discountModeText: {
+    ...Typography.caption,
     fontFamily: FontFamilies.medium,
-    fontSize: 11,
     color: ThemeColors.textSecondary,
   },
-  discountInputWrap: {
+  discountModeTextActive: {
+    fontFamily: FontFamilies.bold,
+    color: ThemeColors.primaryDark,
+  },
+  discountValueInput: {
     flex: 1,
+    minWidth: 72,
     minHeight: 36,
-    borderRadius: 10,
+    borderRadius: 12,
     backgroundColor: FIELD_BG,
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    ...Typography.inputText,
+    color: ThemeColors.textPrimary,
     borderWidth: 1.3,
     borderColor: 'transparent',
   },
-  discountPrefix: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 12,
-    color: ThemeColors.primaryMid,
+  discountConfirmBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: ThemeColors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  discountInput: {
-    flex: 1,
-    fontFamily: FontFamilies.medium,
-    fontSize: 12,
-    color: ThemeColors.textPrimary,
-    paddingVertical: 6,
+  discountConfirmBtnDisabled: {
+    backgroundColor: DISABLED_CTA_BG,
+  },
+  discountCancelBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  appliedDiscountPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: DISCOUNT_GREEN_SOFT,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  appliedDiscountPillText: {
+    ...Typography.caption,
+    fontFamily: FontFamilies.semiBold,
+    color: DISCOUNT_GREEN,
   },
 
   // Inline Validation Messages
@@ -1059,9 +1456,7 @@ const styles = StyleSheet.create({
     paddingLeft: 2,
   },
   rowErrorText: {
-    fontFamily: FontFamilies.medium,
-    fontSize: 11,
-    lineHeight: 15,
+    ...Typography.errorText,
     color: ERROR_COLOR,
   },
 
@@ -1080,29 +1475,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   addItemText: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 13,
+    ...Typography.listTitle,
     color: ThemeColors.textPrimary,
   },
 
-  // Summary & Subtotal
-  discountSummaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 16,
-    paddingHorizontal: 4,
-  },
-  discountSummaryLabel: {
-    fontFamily: FontFamilies.medium,
-    fontSize: 13,
-    color: ThemeColors.textSecondary,
-  },
-  discountSummaryValue: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 13,
-    color: ThemeColors.primaryMid,
-  },
+  // Subtotal Row
   subtotalRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1112,24 +1489,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   subtotalLabel: {
-    fontFamily: FontFamilies.bold,
-    fontSize: 16,
+    ...Typography.subtotalLabel,
     color: ThemeColors.textPrimary,
   },
   subtotalValue: {
+    ...Typography.amountHighlight,
     fontFamily: FontFamilies.bold,
-    fontSize: 20,
     color: ThemeColors.textPrimary,
   },
   subtotalCurrency: {
-    fontFamily: FontFamilies.regular,
-    fontSize: 14,
+    fontFamily: FontFamilies.medium,
+    fontSize: FontSizes.button,
     color: ThemeColors.textSecondary,
   },
 
   // CTA
   approveButton: {
-    minHeight: 52,
+    minHeight: 50,
     borderRadius: Radius.pill,
     backgroundColor: ThemeColors.primary,
     alignItems: 'center',
@@ -1147,8 +1523,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
   },
   approveButtonText: {
-    fontFamily: FontFamilies.semiBold,
-    fontSize: 15,
+    ...Typography.buttonPrimary,
     color: ThemeColors.textOnPrimary,
   },
   pressed: {
