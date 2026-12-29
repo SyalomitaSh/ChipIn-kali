@@ -20,7 +20,12 @@ import {
   Typography,
 } from '@/constants/theme';
 import {
+  allocateItemCost,
+  isEqualSplit,
+} from '@/services/splitCalculator';
+import {
   formatRupiahAmount,
+  type ItemAssignment,
   type TransactionItemRecord,
 } from '@/services/transaction.service';
 
@@ -34,6 +39,8 @@ export type AssignableMemberOption = {
   isCurrentUser: boolean;
 };
 
+type SplitMode = 'equal' | 'portion';
+
 type AssignItemMembersModalProps = {
   visible: boolean;
   item: TransactionItemRecord | null;
@@ -41,7 +48,7 @@ type AssignItemMembersModalProps = {
   isLoadingMembers: boolean;
   membersError: string | null;
   onRetryLoadMembers: () => void;
-  onSave: (itemId: string, selectedUserIds: string[]) => void;
+  onSave: (itemId: string, assignments: ItemAssignment[]) => void;
   onClose: () => void;
 };
 
@@ -57,16 +64,32 @@ export default function AssignItemMembersModal({
 }: AssignItemMembersModalProps) {
   const insets = useSafeAreaInsets();
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [portionsByUser, setPortionsByUser] = useState<Record<string, number>>(
+    {},
+  );
+  const [splitMode, setSplitMode] = useState<SplitMode>('equal');
 
   useEffect(() => {
     if (!visible || !item) return;
 
     const validMemberIds = new Set(members.map((m) => m.userId));
-    const initialIds = item.assignments
-      .map((a) => a.user_id)
-      .filter((id) => validMemberIds.size === 0 || validMemberIds.has(id));
+    const filteredAssignments = item.assignments.filter(
+      (a) => validMemberIds.size === 0 || validMemberIds.has(a.user_id),
+    );
 
-    setSelectedUserIds(initialIds);
+    const nextSelected = filteredAssignments.map((a) => a.user_id);
+    const nextPortions: Record<string, number> = {};
+    for (const a of filteredAssignments) {
+      nextPortions[a.user_id] = Math.max(1, Math.round(a.share_portion));
+    }
+
+    setSelectedUserIds(nextSelected);
+    setPortionsByUser(nextPortions);
+    setSplitMode(
+      filteredAssignments.length >= 2 && !isEqualSplit(filteredAssignments)
+        ? 'portion'
+        : 'equal',
+    );
   }, [visible, item, members]);
 
   const allMemberIds = useMemo(() => members.map((m) => m.userId), [members]);
@@ -77,31 +100,98 @@ export default function AssignItemMembersModal({
 
   const hadPreviousAssignments = Boolean(item && item.assignments.length > 0);
   const canConfirm = selectedUserIds.length > 0;
+  const isSharedItem = selectedUserIds.length >= 2;
 
-  const perPersonEstimate =
-    item && selectedUserIds.length > 1
-      ? Math.round(item.line_total / selectedUserIds.length)
-      : null;
+  // Build ordered draft assignments matching member display order for deterministic rounding
+  const draftAssignments: ItemAssignment[] = useMemo(() => {
+    const selectedSet = new Set(selectedUserIds);
+    const orderedIds = members
+      .map((m) => m.userId)
+      .filter((id) => selectedSet.has(id));
+
+    return orderedIds.map((uid) => ({
+      user_id: uid,
+      share_portion:
+        splitMode === 'portion' && orderedIds.length >= 2
+          ? Math.max(1, portionsByUser[uid] ?? 1)
+          : 1,
+    }));
+  }, [members, selectedUserIds, splitMode, portionsByUser]);
+
+  // BL-12 AC #2 & #3: Live exact Rupiah allocation with largest-remainder rounding
+  const liveAllocationMap = useMemo(() => {
+    if (!item || draftAssignments.length === 0) return {};
+    const shares = allocateItemCost(item.line_total, draftAssignments);
+    const map: Record<string, { amount: number; roundingDelta: number }> = {};
+    for (const share of shares) {
+      map[share.user_id] = {
+        amount: share.amount,
+        roundingDelta: share.rounding_delta,
+      };
+    }
+    return map;
+  }, [item, draftAssignments]);
+
+  const totalRoundingDelta = useMemo(
+    () =>
+      Object.values(liveAllocationMap).reduce(
+        (sum, entry) => sum + entry.roundingDelta,
+        0,
+      ),
+    [liveAllocationMap],
+  );
 
   const handleToggleSelectAll = () => {
     if (isAllSelected) {
       setSelectedUserIds([]);
     } else {
       setSelectedUserIds(allMemberIds);
+      setPortionsByUser((prev) => {
+        const next = { ...prev };
+        for (const id of allMemberIds) {
+          if (!next[id]) next[id] = 1;
+        }
+        return next;
+      });
     }
   };
 
   const handleToggleMember = (userId: string) => {
-    setSelectedUserIds((prev) =>
-      prev.includes(userId)
-        ? prev.filter((id) => id !== userId)
-        : [...prev, userId],
-    );
+    setSelectedUserIds((prev) => {
+      if (prev.includes(userId)) {
+        return prev.filter((id) => id !== userId);
+      }
+      return [...prev, userId];
+    });
+
+    setPortionsByUser((prev) => (prev[userId] ? prev : { ...prev, [userId]: 1 }));
+  };
+
+  const handleStepPortion = (userId: string, delta: number) => {
+    setPortionsByUser((prev) => {
+      const current = prev[userId] ?? 1;
+      const next = Math.min(99, Math.max(1, current + delta));
+      return { ...prev, [userId]: next };
+    });
+  };
+
+  const handleSwitchMode = (nextMode: SplitMode) => {
+    setSplitMode(nextMode);
+    if (nextMode === 'equal') {
+      // Reset portions back to 1:1 when switching back to equal split
+      setPortionsByUser((prev) => {
+        const reset: Record<string, number> = {};
+        for (const id of Object.keys(prev)) {
+          reset[id] = 1;
+        }
+        return reset;
+      });
+    }
   };
 
   const handleConfirm = () => {
     if (!item || !canConfirm) return;
-    onSave(item.id, selectedUserIds);
+    onSave(item.id, draftAssignments);
   };
 
   const handleClearAssignment = () => {
@@ -154,9 +244,11 @@ export default function AssignItemMembersModal({
                     {formatRupiahAmount(item.line_total)}
                   </Text>
 
-                  {perPersonEstimate !== null ? (
-                    <Text style={styles.splitEstimatePill}>
-                      ~Rp {formatRupiahAmount(perPersonEstimate)} / person
+                  {isSharedItem ? (
+                    <Text style={styles.splitCountPill}>
+                      {splitMode === 'equal'
+                        ? `Split equally · ${selectedUserIds.length}`
+                        : `By portion · ${selectedUserIds.length}`}
                     </Text>
                   ) : null}
                 </View>
@@ -179,7 +271,67 @@ export default function AssignItemMembersModal({
             ) : null}
           </View>
 
-          {/* Members Selection List (AC #3: only group members appear) */}
+          {/* BL-12 Split Mode Selector (only shown when sharing among >= 2 members) */}
+          {isSharedItem ? (
+            <View style={styles.splitControlsBlock}>
+              <View style={styles.modeTrack}>
+                <Pressable
+                  onPress={() => handleSwitchMode('equal')}
+                  style={[
+                    styles.modeTab,
+                    splitMode === 'equal' && styles.modeTabActive,
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: splitMode === 'equal' }}
+                >
+                  <Text
+                    style={[
+                      styles.modeTabText,
+                      splitMode === 'equal' && styles.modeTabTextActive,
+                    ]}
+                  >
+                    Split Equally
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => handleSwitchMode('portion')}
+                  style={[
+                    styles.modeTab,
+                    splitMode === 'portion' && styles.modeTabActive,
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: splitMode === 'portion' }}
+                >
+                  <Text
+                    style={[
+                      styles.modeTabText,
+                      splitMode === 'portion' && styles.modeTabTextActive,
+                    ]}
+                  >
+                    By Portion
+                  </Text>
+                </Pressable>
+              </View>
+
+              {totalRoundingDelta > 0 && item ? (
+                <View style={styles.roundingNoteRow}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={13}
+                    color={ThemeColors.primaryMid}
+                  />
+                  <Text style={styles.roundingNoteText}>
+                    Rounding remainder (+Rp {formatRupiahAmount(totalRoundingDelta)})
+                    auto-allocated so shares sum exactly to Rp{' '}
+                    {formatRupiahAmount(item.line_total)}.
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {/* Members Selection List (AC #3 BL-09: only group members appear) */}
           {isLoadingMembers && members.length === 0 ? (
             <View style={styles.stateBox}>
               <ActivityIndicator size="small" color={ThemeColors.primary} />
@@ -245,6 +397,8 @@ export default function AssignItemMembersModal({
                 const displayName = member.isCurrentUser
                   ? `${member.name} (You)`
                   : member.name;
+                const allocation = liveAllocationMap[member.userId];
+                const portion = portionsByUser[member.userId] ?? 1;
 
                 return (
                   <Pressable
@@ -281,12 +435,69 @@ export default function AssignItemMembersModal({
                       <Text style={styles.memberName} numberOfLines={1}>
                         {displayName}
                       </Text>
-                      {member.username ? (
+                      {isSelected && allocation ? (
+                        <Text style={styles.memberAllocatedText}>
+                          Rp {formatRupiahAmount(allocation.amount)}
+                        </Text>
+                      ) : member.username ? (
                         <Text style={styles.memberUsername} numberOfLines={1}>
                           @{member.username}
                         </Text>
                       ) : null}
                     </View>
+
+                    {/* Custom share_portion stepper when By Portion mode is active */}
+                    {isSelected && isSharedItem && splitMode === 'portion' ? (
+                      <View style={styles.portionStepper}>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            handleStepPortion(member.userId, -1);
+                          }}
+                          disabled={portion <= 1}
+                          style={({ pressed }) => [
+                            styles.stepperBtn,
+                            portion <= 1 && styles.stepperBtnDisabled,
+                            pressed && styles.pressed,
+                          ]}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Decrease portion for ${member.name}`}
+                        >
+                          <Ionicons
+                            name="remove"
+                            size={14}
+                            color={
+                              portion <= 1
+                                ? ThemeColors.textPlaceholder
+                                : ThemeColors.primary
+                            }
+                          />
+                        </Pressable>
+
+                        <Text style={styles.portionValue}>{portion}×</Text>
+
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            handleStepPortion(member.userId, 1);
+                          }}
+                          style={({ pressed }) => [
+                            styles.stepperBtn,
+                            pressed && styles.pressed,
+                          ]}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Increase portion for ${member.name}`}
+                        >
+                          <Ionicons
+                            name="add"
+                            size={14}
+                            color={ThemeColors.primary}
+                          />
+                        </Pressable>
+                      </View>
+                    ) : null}
                   </Pressable>
                 );
               })}
@@ -333,7 +544,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     paddingHorizontal: 22,
     paddingTop: 12,
-    maxHeight: '80%',
+    maxHeight: '84%',
   },
   handle: {
     alignSelf: 'center',
@@ -341,14 +552,14 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: ThemeColors.border,
-    marginBottom: 18,
+    marginBottom: 16,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   headerTextBlock: {
     flex: 1,
@@ -376,7 +587,7 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.caption,
     color: ThemeColors.textMuted,
   },
-  splitEstimatePill: {
+  splitCountPill: {
     ...Typography.caption,
     fontFamily: FontFamilies.medium,
     color: ThemeColors.primary,
@@ -396,14 +607,61 @@ const styles = StyleSheet.create({
     fontFamily: FontFamilies.semiBold,
     color: ThemeColors.danger,
   },
+
+  // BL-12 Split Mode Selector
+  splitControlsBlock: {
+    gap: 8,
+    marginBottom: 10,
+  },
+  modeTrack: {
+    flexDirection: 'row',
+    backgroundColor: ThemeColors.primarySoft,
+    borderRadius: Radius.pill,
+    padding: 3,
+  },
+  modeTab: {
+    flex: 1,
+    minHeight: 32,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  modeTabActive: {
+    backgroundColor: ThemeColors.primary,
+  },
+  modeTabText: {
+    ...Typography.caption,
+    fontFamily: FontFamilies.medium,
+    color: ThemeColors.textSecondary,
+  },
+  modeTabTextActive: {
+    fontFamily: FontFamilies.semiBold,
+    color: ThemeColors.textOnPrimary,
+  },
+  roundingNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    backgroundColor: ThemeColors.primarySoft,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  roundingNoteText: {
+    flex: 1,
+    ...Typography.caption,
+    color: ThemeColors.textSecondary,
+  },
+
   listScroll: {
-    maxHeight: 360,
+    maxHeight: 340,
   },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingVertical: 13,
+    gap: 12,
+    paddingVertical: 12,
   },
   memberRowBorder: {
     borderBottomWidth: 1,
@@ -444,6 +702,39 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: ThemeColors.textSecondary,
   },
+  memberAllocatedText: {
+    ...Typography.caption,
+    fontFamily: FontFamilies.semiBold,
+    color: ThemeColors.primary,
+  },
+  portionStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: ThemeColors.primarySoft,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  stepperBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: ThemeColors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnDisabled: {
+    opacity: 0.5,
+  },
+  portionValue: {
+    minWidth: 24,
+    textAlign: 'center',
+    ...Typography.caption,
+    fontFamily: FontFamilies.bold,
+    color: ThemeColors.primaryDark,
+  },
+
   stateBox: {
     paddingVertical: 28,
     alignItems: 'center',
@@ -471,7 +762,7 @@ const styles = StyleSheet.create({
     color: ThemeColors.primary,
   },
   doneButton: {
-    marginTop: 18,
+    marginTop: 16,
     minHeight: 50,
     borderRadius: Radius.pill,
     backgroundColor: ThemeColors.primary,

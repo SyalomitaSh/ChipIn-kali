@@ -35,6 +35,10 @@ import {
   type GroupMemberItem,
 } from '@/services/group.service';
 import {
+  calculateMemberItemAccumulations,
+  isEqualSplit,
+} from '@/services/splitCalculator';
+import {
   formatRupiahAmount,
   getLocalTransactionDraft,
   saveLocalTransactionItems,
@@ -45,7 +49,6 @@ import {
 const SCREEN_BG = '#EDF3F9';
 const WARNING_ORANGE = '#DC7612';
 const DISABLED_CTA_BG = '#AAB5C1';
-const MAX_VISIBLE_AVATARS = 4;
 
 function getFirstParam(value?: string | string[]): string {
   if (Array.isArray(value)) return value[0] ?? '';
@@ -56,6 +59,12 @@ function getMemberDisplayName(member: GroupMemberItem): string {
   if (member.full_name?.trim()) return member.full_name.trim();
   if (member.username?.trim()) return member.username.trim();
   return 'Member';
+}
+
+function getShortFirstName(fullName: string): string {
+  const trimmed = fullName.trim();
+  if (!trimmed) return 'Member';
+  return trimmed.split(/\s+/)[0];
 }
 
 export default function AssignItemsScreen() {
@@ -104,6 +113,7 @@ export default function AssignItemsScreen() {
   );
   const [membersError, setMembersError] = useState<string | null>(null);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  const [isSummaryExpanded, setIsSummaryExpanded] = useState<boolean>(true);
 
   // Refresh items whenever returning from Step 1 (Add/Check Items)
   useFocusEffect(
@@ -216,6 +226,16 @@ export default function AssignItemsScreen() {
     [items],
   );
 
+  // BL-12 AC #2, #3, #4: Live per-member accumulated subtotal across all assigned/shared items
+  const accumulationSummary = useMemo(
+    () =>
+      calculateMemberItemAccumulations(
+        items,
+        assignableMembers.map((m) => m.userId),
+      ),
+    [items, assignableMembers],
+  );
+
   const canContinue = items.length > 0 && unassignedCount === 0;
 
   const persistItems = useCallback(
@@ -243,30 +263,20 @@ export default function AssignItemsScreen() {
 
   const handleSaveItemAssignment = (
     itemId: string,
-    selectedUserIds: string[],
+    nextRawAssignments: ItemAssignment[],
   ) => {
     const validIds = new Set(assignableMembers.map((m) => m.userId));
-    const filteredIds = selectedUserIds.filter((id) => validIds.has(id));
+    const cleanedAssignments = nextRawAssignments
+      .filter((a) => validIds.has(a.user_id))
+      .map((a) => ({
+        user_id: a.user_id,
+        share_portion: Math.max(1, Math.round(a.share_portion)),
+      }));
 
     setItems((prev) => {
-      const nextItems = prev.map((item) => {
-        if (item.id !== itemId) return item;
-
-        const existingPortionByUser = new Map(
-          item.assignments.map((a) => [a.user_id, a.share_portion]),
-        );
-
-        const nextAssignments: ItemAssignment[] = filteredIds.map((uid) => ({
-          user_id: uid,
-          share_portion: existingPortionByUser.get(uid) ?? 1,
-        }));
-
-        return {
-          ...item,
-          assignments: nextAssignments,
-        };
-      });
-
+      const nextItems = prev.map((item) =>
+        item.id === itemId ? { ...item, assignments: cleanedAssignments } : item,
+      );
       persistItems(nextItems);
       return nextItems;
     });
@@ -294,35 +304,76 @@ export default function AssignItemsScreen() {
 
     persistItems(items);
 
-    const totalAssignedAmount = items.reduce(
-      (sum, item) => sum + item.line_total,
-      0,
-    );
+    const breakdownLines = accumulationSummary.members
+      .map((entry) => {
+        const member = memberMap.get(entry.userId);
+        const label = member
+          ? member.isCurrentUser
+            ? `${member.name} (You)`
+            : member.name
+          : 'Member';
+        return `• ${label}: Rp ${formatRupiahAmount(entry.itemSubtotal)}`;
+      })
+      .join('\n');
 
     Alert.alert(
-      'Items Assigned!',
-      `All ${items.length} ${items.length === 1 ? 'item has' : 'items have'} been assigned to group members (Subtotal: Rp ${formatRupiahAmount(totalAssignedAmount)}).\n\nNext steps (BL-12 shared item portions / Step 3 Additional Charges) will connect here next.`,
+      'Split Assignments Saved',
+      `${breakdownLines}\n\nTotal: Rp ${formatRupiahAmount(accumulationSummary.totalAssignedSubtotal)}\n\nNext step (BL-13/14 Additional Charges & BL-16 Bill Summary) will connect directly here.`,
     );
   };
 
-  const formatAssignedLabel = (assignedMembers: AssignableMemberOption[]) => {
-    if (assignedMembers.length === 1) {
-      const single = assignedMembers[0];
-      return single.isCurrentUser ? `${single.name} (You)` : single.name;
+  // Formats the row subtitle matching Figma BL-12:
+  // - Single member: "Geva (You)" or "Jibral"
+  // - All members equally: "Split equally · Everyone"
+  // - Subset equally: "Split equally · Jibral, Kevin, Kenshin"
+  // - Custom portion: "Split by portion · Jibral (2×), Kevin (1×)"
+  const formatAssignmentSubtitle = (item: TransactionItemRecord): string => {
+    const resolvedEntries = item.assignments
+      .map((assignment) => {
+        const member = memberMap.get(assignment.user_id);
+        return member ? { assignment, member } : null;
+      })
+      .filter(
+        (
+          entry,
+        ): entry is {
+          assignment: ItemAssignment;
+          member: AssignableMemberOption;
+        } => Boolean(entry),
+      );
+
+    if (resolvedEntries.length === 0) {
+      return `${item.assignments.length} assigned`;
     }
 
-    if (
-      assignableMembers.length > 1 &&
-      assignedMembers.length === assignableMembers.length
-    ) {
-      return `All members (${assignedMembers.length})`;
+    if (resolvedEntries.length === 1) {
+      const only = resolvedEntries[0].member;
+      return only.isCurrentUser ? `${only.name} (You)` : only.name;
     }
 
-    if (assignedMembers.length === 2) {
-      return `${assignedMembers[0].name}, ${assignedMembers[1].name}`;
+    const equal = isEqualSplit(item.assignments);
+
+    if (equal) {
+      if (
+        assignableMembers.length > 1 &&
+        resolvedEntries.length === assignableMembers.length
+      ) {
+        return 'Split equally · Everyone';
+      }
+
+      const names = resolvedEntries
+        .map(({ member }) => getShortFirstName(member.name))
+        .join(', ');
+      return `Split equally · ${names}`;
     }
 
-    return `${assignedMembers[0].name}, ${assignedMembers[1].name} +${assignedMembers.length - 2}`;
+    const portionSummary = resolvedEntries
+      .map(
+        ({ member, assignment }) =>
+          `${getShortFirstName(member.name)} (${assignment.share_portion}×)`,
+      )
+      .join(', ');
+    return `Split by portion · ${portionSummary}`;
   };
 
   const headerContextLabel = groupName
@@ -333,7 +384,7 @@ export default function AssignItemsScreen() {
     <View style={styles.screen}>
       <StatusBar style="light" />
 
-      {/* Curved Brand Gradient Header matching Figma BL-09 (1) */}
+      {/* Curved Brand Gradient Header matching Figma BL-09 & BL-12 */}
       <LinearGradient
         colors={BrandGradient.colors}
         locations={BrandGradient.locations}
@@ -404,7 +455,7 @@ export default function AssignItemsScreen() {
           </Pressable>
         ) : null}
 
-        {/* Items Card matching Figma BL-09 (1) */}
+        {/* Items Card matching Figma BL-09 (1) & BL-12 */}
         <View style={styles.itemsCard}>
           {items.length === 0 ? (
             <View style={styles.emptyBox}>
@@ -421,21 +472,12 @@ export default function AssignItemsScreen() {
           ) : (
             items.map((item, index) => {
               const isLast = index === items.length - 1;
-              const assignedMembers = item.assignments
-                .map((a) => memberMap.get(a.user_id))
-                .filter((m): m is AssignableMemberOption => Boolean(m));
               const isAssigned = item.assignments.length > 0;
-              const visibleAvatars = assignedMembers.slice(
-                0,
-                MAX_VISIBLE_AVATARS,
-              );
-              const overflowCount = Math.max(
-                0,
-                assignedMembers.length - MAX_VISIBLE_AVATARS,
-              );
-
               const itemDisplayTitle =
                 item.qty > 1 ? `${item.name} × ${item.qty}` : item.name;
+              const subtitleText = isAssigned
+                ? formatAssignmentSubtitle(item)
+                : 'Not Assigned';
 
               return (
                 <Pressable
@@ -447,7 +489,7 @@ export default function AssignItemsScreen() {
                     pressed && styles.itemRowPressed,
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel={`${itemDisplayTitle}, Rp ${formatRupiahAmount(item.line_total)}, ${isAssigned ? 'Assigned' : 'Not Assigned'}`}
+                  accessibilityLabel={`${itemDisplayTitle}, Rp ${formatRupiahAmount(item.line_total)}, ${subtitleText}`}
                 >
                   {/* Row 1: Item Name (with × qty if > 1) + Line Total */}
                   <View style={styles.itemTopLine}>
@@ -461,7 +503,7 @@ export default function AssignItemsScreen() {
                     </Text>
                   </View>
 
-                  {/* Row 2: Assignment Status Indicator + Chevron */}
+                  {/* Row 2: Assignment Status ("Not Assigned" or Figma BL-12 "Split equally · ...") + Chevron */}
                   <View style={styles.itemBottomLine}>
                     {!isAssigned ? (
                       <View style={styles.unassignedIndicator}>
@@ -469,49 +511,9 @@ export default function AssignItemsScreen() {
                         <Text style={styles.notAssignedText}>Not Assigned</Text>
                       </View>
                     ) : (
-                      <View style={styles.assignedRow}>
-                        {visibleAvatars.length > 0 ? (
-                          <View style={styles.avatarStack}>
-                            {visibleAvatars.map((member, avatarIdx) => (
-                              <View
-                                key={member.userId}
-                                style={[
-                                  styles.stackedAvatarWrap,
-                                  avatarIdx > 0 && styles.stackedAvatarOverlap,
-                                ]}
-                              >
-                                <MemberAvatar
-                                  name={member.name}
-                                  uri={member.avatarUrl}
-                                  size={22}
-                                  borderWidth={1.5}
-                                  borderColor={ThemeColors.surface}
-                                  seed={member.userId}
-                                />
-                              </View>
-                            ))}
-
-                            {overflowCount > 0 ? (
-                              <View
-                                style={[
-                                  styles.overflowAvatarBadge,
-                                  styles.stackedAvatarOverlap,
-                                ]}
-                              >
-                                <Text style={styles.overflowAvatarText}>
-                                  +{overflowCount}
-                                </Text>
-                              </View>
-                            ) : null}
-                          </View>
-                        ) : null}
-
-                        <Text style={styles.assignedNamesText} numberOfLines={1}>
-                          {assignedMembers.length > 0
-                            ? formatAssignedLabel(assignedMembers)
-                            : `${item.assignments.length} assigned`}
-                        </Text>
-                      </View>
+                      <Text style={styles.assignedSubtitleText} numberOfLines={1}>
+                        {subtitleText}
+                      </Text>
                     )}
 
                     <Ionicons
@@ -536,35 +538,98 @@ export default function AssignItemsScreen() {
           </View>
         ) : null}
 
-        {/* Warning Notice (BL-09 AC #2 — matches Figma BL-09 (1) copy) */}
-        {items.length > 0 ? (
-          unassignedCount > 0 ? (
-            <View style={styles.warningRow}>
-              <View style={[styles.orangeDot, styles.warningDot]} />
-              <Text style={styles.warningText}>
-                {unassignedCount}{' '}
-                {unassignedCount === 1
-                  ? 'item still needs an owner.'
-                  : 'items still need an owner.'}{" "}
-                You can't finalize until every item is assigned.
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.readyRow}>
+        {/* BL-12 AC #4: Per-Member Live Accumulated Subtotals Card */}
+        {accumulationSummary.members.length > 0 ? (
+          <View style={styles.summaryCard}>
+            <Pressable
+              onPress={() => setIsSummaryExpanded((prev) => !prev)}
+              style={styles.summaryHeaderRow}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: isSummaryExpanded }}
+            >
+              <View style={styles.summaryHeaderLeft}>
+                <Text style={styles.summaryTitle}>Member Subtotals</Text>
+                <Text style={styles.summaryMeta}>
+                  Rp {formatRupiahAmount(accumulationSummary.totalAssignedSubtotal)}{' '}
+                  / Rp {formatRupiahAmount(accumulationSummary.totalItemsSubtotal)}
+                </Text>
+              </View>
+
               <Ionicons
-                name="checkmark-circle"
-                size={16}
-                color={ThemeColors.successText}
+                name={isSummaryExpanded ? 'chevron-up' : 'chevron-down'}
+                size={17}
+                color={ThemeColors.textSecondary}
               />
-              <Text style={styles.readyText}>
-                All {items.length} {items.length === 1 ? 'item' : 'items'}{' '}
-                assigned. Ready to continue!
-              </Text>
-            </View>
-          )
+            </Pressable>
+
+            {isSummaryExpanded ? (
+              <View style={styles.summaryBody}>
+                {accumulationSummary.members.map((entry, idx) => {
+                  const member = memberMap.get(entry.userId);
+                  const displayName = member
+                    ? member.isCurrentUser
+                      ? `${member.name} (You)`
+                      : member.name
+                    : 'Member';
+                  const isLastMember =
+                    idx === accumulationSummary.members.length - 1;
+
+                  const countLabel =
+                    entry.sharedItemCount > 0
+                      ? `${entry.itemCount} ${entry.itemCount === 1 ? 'item' : 'items'} · ${entry.sharedItemCount} shared`
+                      : `${entry.itemCount} ${entry.itemCount === 1 ? 'item' : 'items'}`;
+
+                  return (
+                    <View
+                      key={entry.userId}
+                      style={[
+                        styles.summaryMemberRow,
+                        !isLastMember && styles.summaryMemberRowBorder,
+                      ]}
+                    >
+                      <MemberAvatar
+                        name={member?.name ?? 'Member'}
+                        uri={member?.avatarUrl ?? null}
+                        size={30}
+                        seed={entry.userId}
+                      />
+
+                      <View style={styles.summaryMemberInfo}>
+                        <Text style={styles.summaryMemberName} numberOfLines={1}>
+                          {displayName}
+                        </Text>
+                        <Text style={styles.summaryMemberMeta} numberOfLines={1}>
+                          {countLabel}
+                        </Text>
+                      </View>
+
+                      <Text style={styles.summaryMemberAmount}>
+                        <Text style={styles.itemCurrency}>Rp </Text>
+                        {formatRupiahAmount(entry.itemSubtotal)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
         ) : null}
 
-        {/* Continue CTA (disabled slate-grey until every item is assigned, brand blue when ready) */}
+        {/* Warning Notice when unassigned items remain (BL-09 AC #2) */}
+        {items.length > 0 && unassignedCount > 0 ? (
+          <View style={styles.warningRow}>
+            <View style={[styles.orangeDot, styles.warningDot]} />
+            <Text style={styles.warningText}>
+              {unassignedCount}{' '}
+              {unassignedCount === 1
+                ? 'item still needs an owner.'
+                : 'items still need an owner.'}{" "}
+              You can't finalize until every item is assigned.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Continue CTA (disabled slate-grey until every item is assigned, brand blue matching Figma BL-12 when ready) */}
         <Pressable
           onPress={handleContinue}
           style={({ pressed }) => [
@@ -580,7 +645,7 @@ export default function AssignItemsScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* Bottom Sheet Modal BL-09 (2): Assign Group Members to Selected Item */}
+      {/* Bottom Sheet Modal BL-09 (2) + BL-12 Shared Item Controls */}
       <AssignItemMembersModal
         visible={activeItem !== null}
         item={activeItem}
@@ -675,7 +740,7 @@ const styles = StyleSheet.create({
     color: ThemeColors.danger,
   },
 
-  // Items Card (BL-09 (1))
+  // Items Card (BL-09 (1) & BL-12)
   itemsCard: {
     backgroundColor: ThemeColors.surface,
     borderRadius: 20,
@@ -706,7 +771,7 @@ const styles = StyleSheet.create({
   },
   itemRow: {
     paddingVertical: 15,
-    gap: 8,
+    gap: 7,
   },
   itemRowDivider: {
     borderBottomWidth: 1,
@@ -761,42 +826,11 @@ const styles = StyleSheet.create({
     fontFamily: FontFamilies.medium,
     color: WARNING_ORANGE,
   },
-  assignedRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  avatarStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stackedAvatarWrap: {
-    borderRadius: 12,
-  },
-  stackedAvatarOverlap: {
-    marginLeft: -7,
-  },
-  overflowAvatarBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: ThemeColors.primarySoft,
-    borderWidth: 1.5,
-    borderColor: ThemeColors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  overflowAvatarText: {
-    fontFamily: FontFamilies.bold,
-    fontSize: 9,
-    color: ThemeColors.primary,
-  },
-  assignedNamesText: {
+  assignedSubtitleText: {
     flex: 1,
     ...Typography.caption,
     fontFamily: FontFamilies.medium,
-    color: ThemeColors.primary,
+    color: ThemeColors.textSecondary,
   },
 
   loadingHintRow: {
@@ -811,7 +845,75 @@ const styles = StyleSheet.create({
     color: ThemeColors.textSecondary,
   },
 
-  // Warning / Ready Status Notice below card
+  // BL-12 Member Subtotals Accumulation Card
+  summaryCard: {
+    marginTop: 16,
+    backgroundColor: ThemeColors.surface,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderWidth: 1,
+    borderColor: ThemeColors.divider,
+    elevation: 2,
+    shadowColor: ThemeColors.primaryDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+  },
+  summaryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  summaryHeaderLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  summaryTitle: {
+    ...Typography.listTitle,
+    color: ThemeColors.textPrimary,
+  },
+  summaryMeta: {
+    ...Typography.caption,
+    color: ThemeColors.textSecondary,
+  },
+  summaryBody: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: ThemeColors.divider,
+    paddingTop: 4,
+  },
+  summaryMemberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+  },
+  summaryMemberRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: ThemeColors.divider,
+  },
+  summaryMemberInfo: {
+    flex: 1,
+    gap: 1,
+  },
+  summaryMemberName: {
+    ...Typography.inputText,
+    fontFamily: FontFamilies.semiBold,
+    color: ThemeColors.textPrimary,
+  },
+  summaryMemberMeta: {
+    ...Typography.caption,
+    color: ThemeColors.textSecondary,
+  },
+  summaryMemberAmount: {
+    fontFamily: FontFamilies.semiBold,
+    fontSize: FontSizes.sectionTitle,
+    color: ThemeColors.primaryDark,
+  },
+
+  // Warning Notice below card
   warningRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -828,19 +930,6 @@ const styles = StyleSheet.create({
     fontFamily: FontFamilies.medium,
     lineHeight: 16,
     color: WARNING_ORANGE,
-  },
-  readyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    marginTop: 18,
-    paddingHorizontal: 10,
-  },
-  readyText: {
-    ...Typography.caption,
-    fontFamily: FontFamilies.semiBold,
-    color: ThemeColors.successText,
   },
 
   // Continue CTA
