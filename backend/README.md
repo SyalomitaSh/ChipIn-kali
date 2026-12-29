@@ -575,3 +575,4 @@ Kirim `multipart/form-data` dengan field file `receipt`. Format yang diterima JP
 File disimpan di private Supabase Storage bucket `receipts`; metadata dicatat di `receipt_scans`. Backend tidak mengembalikan signed URL maupun object path ke aplikasi. Untuk database existing, jalankan migration BL-20 sesuai urutan dan petunjuk di `docs/BL-20-UPLOAD-RECEIPT.md`.
 
 Dokumentasi pengujian dan detail response: `docs/BL-20-UPLOAD-RECEIPT.md`.
+\n\n## BL-10 – Create New Transaction\n\n`POST /api/groups/:groupId/transactions` creates a draft transaction for an active group member. The request requires `title` and `payer_id`; `transaction_date` is optional and defaults to the database current date. See `docs/BL-10-CREATE-TRANSACTION.md`.\n
